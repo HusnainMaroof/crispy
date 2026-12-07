@@ -262,6 +262,8 @@ function GeneralEnquiryForm() {
     about: "",
     cvUrl: "",
   });
+  const [cvUploading, setCvUploading] = useState(false);
+  const [cvFileName, setCvFileName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -377,19 +379,32 @@ function GeneralEnquiryForm() {
           type="file"
           id="enquiry-cv"
           accept="application/pdf, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          value={form.cvUrl}
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (!file) return;
+            setCvFileName(file.name);
+            setCvUploading(true);
             const formData = new FormData();
             formData.append("file", file);
             api.upload<{ url: string }>("/jobs/cv", formData).then((result) => {
               setForm((prev) => ({ ...prev, cvUrl: result.url }));
+              setCvUploading(false);
+              setCvFileName("");
             });
           }}
           className={`${INPUT} cursor-pointer`}
         />
       </Field>
+      {cvFileName && (
+        <p className={`mt-2 text-sm text-gray-400 capitalize capitalize:text-[13px] text-black/60 ${INTER}`}>
+          Selected: {cvFileName}
+        </p>
+      )}
+      {cvUploading && (
+        <p className={`mt-2 text-sm text-gray-400 capitalize capitalize:text-[13px] text-black/60 ${INTER}`}>
+          Uploading CV…
+        </p>
+      )}
       {error && (
         <p role="alert" className={`col-span-2 sm:col-span-2 m-0 rounded-[10px] border border-[#FF0931]/30 bg-[#FF0931]/10 px-4 py-3 text-[14px] text-[#C4001F] ${INTER}`}>
           {error}
