@@ -47,7 +47,13 @@ async function brochureUrlFor(locale: Locale): Promise<string | null> {
   return null;
 }
 
-export type BrochureRequestInput = { name?: string; email: string; token: string; locale?: "en" | "ar" };
+export type BrochureRequestInput = {
+  name?: string;
+  email: string;
+  phone?: string;
+  token: string;
+  locale?: "en" | "ar";
+};
 
 /**
  * Hands the brochure link to a visitor whose email is verified, and tells the
@@ -59,7 +65,12 @@ export async function requestBrochure(input: BrochureRequestInput): Promise<{ em
   const url = await brochureUrlFor(input.locale ?? "en");
   if (!url) throw new BadRequestException("The brochure link is not configured correctly");
 
-  const toTeam = brochureLeadAdminEmail({ name: input.name?.trim() ?? "", email, phone: "", locale: input.locale ?? "en" });
+  const toTeam = brochureLeadAdminEmail({
+    name: input.name?.trim() ?? "",
+    email,
+    phone: input.phone?.trim() ?? "",
+    locale: input.locale ?? "en",
+  });
   await sendEmail({
     from: envConfig.FRANCHISE.FROM,
     to: envConfig.FRANCHISE.INBOX,

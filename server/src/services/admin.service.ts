@@ -5,7 +5,7 @@ import { slugifyBranchName } from "../utils/slug.js";
 import { rethrow, serialize } from "../utils/db.js";
 import { getAccessibleLocationIds } from "./branch-access.service.js";
 import { geocoder, logGeocoderFailure } from "./geocoding.service.js";
-import { sendEmail } from "./email.service.js";
+import { sendEmail, sendAdminEmail } from "./email.service.js";
 import { jobApplicationAdminEmail } from "./email-templates.js";
 import { destroyRawAsset, signedDocumentUrl } from "./upload.service.js";
 import { envConfig } from "../config/env.js";
@@ -445,11 +445,58 @@ export async function assertJobPostAccess(
   return post;
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 export async function createContactMessage(input: Record<string, unknown>): Promise<ContactMessage> {
   try {
+    const {
+      name = "",
+      email = "",
+      phone = "",
+      subject = "",
+      branch = "",
+      message = "",
+      type = "general",
+    } = input as {
+      name?: unknown;
+      email?: unknown;
+      phone?: unknown;
+      subject?: unknown;
+      branch?: unknown;
+      message?: unknown;
+      type?: unknown;
+    };
     const row = await db().contact_messages.create({
-      data: { ...(input as Prisma.contact_messagesUncheckedCreateInput), read: false },
+      data: {
+        name: String(name),
+        email: String(email),
+        subject: String(subject),
+        message: String(message),
+        type: String(type),
+        read: false,
+      },
     });
+    // Tell the team inbox about the message. A mail failure must not stop the
+    // message from being saved.
+    try {
+      await sendAdminEmail(
+        `New Crispies contact message (${type})`,
+        `<p><strong>Name:</strong> ${escapeHtml(name)}</p>
+         <p><strong>Email:</strong> ${escapeHtml(email)}</p>
+         <p><strong>Phone:</strong> ${escapeHtml(phone) || "—"}</p>
+         <p><strong>Branch:</strong> ${escapeHtml(branch) || "—"}</p>
+         <p><strong>Message:</strong><br>${escapeHtml(message)}</p>`,
+      );
+    } catch (err) {
+      logger.error({ err }, "Contact message email failed");
+    }
     return serialize(row);
   } catch (error) {
     rethrow(error, "Message could not be saved");

@@ -6,11 +6,16 @@ import { MapPin, Briefcase, ChevronDown } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { localizedName, localizedText } from "@/lib/i18n";
 import Footer from "@/app/components/store/footer";
+import { api } from "@/lib/api";
+import toast from "react-hot-toast";
 import { hasAppliedToJob } from "@/lib/applied-jobs";
 import type { StoreJobPost } from "@/lib/load-jobs";
 
 const KOROLEV = "font-[family-name:var(--font-korolev),Korolev,sans-serif]";
 const INTER = "font-[family-name:var(--font-inter),Inter,sans-serif]";
+
+const INPUT =
+  "w-full rounded-[18px] border border-[#C4C4C4] bg-white px-5 py-4 text-[15px] text-black placeholder-black/30 outline-none transition-colors focus:border-[#FF0931]";
 
 type CareerPageProps = {
   jobs: StoreJobPost[];
@@ -143,6 +148,40 @@ export default function CareerPage({ jobs, reachable }: CareerPageProps) {
         </div>
       </section>
 
+      {/* 3. Join Us — always shown, whether or not roles are open. */}
+      <section className="w-full bg-white">
+        <div className="px-6 py-6 sm:px-10 sm:py-8 md:px-12 xl:px-25">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
+            {/* Left: heading + description */}
+            <div className="flex flex-col gap-4">
+              <h2
+                className={`m-0 uppercase ${KOROLEV} text-black`}
+                style={{ fontSize: "clamp(60px, 11vw, 150px)", fontWeight: 900, lineHeight: "100%" }}
+              >
+                {(() => {
+                  const words = t("career.generalTitle").split(/\s+/);
+                  const accent = words[words.length - 1];
+                  const lead = words.slice(0, -1).join(" ");
+                  return (
+                    <>
+                      {lead}{lead ? " " : ""}
+                      <span className="text-[#FF0931]">{accent}</span>
+                    </>
+                  );
+                })()}
+              </h2>
+              <p className={`m-0 max-w-[520px] text-[15px] leading-[150%] text-black/60 ${INTER}`}>
+                {t("career.generalBody")}
+              </p>
+            </div>
+            {/* Right: form */}
+            <div className="w-full h-full">
+              <GeneralEnquiryForm />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <Footer />
     </>
   );
@@ -204,5 +243,174 @@ export function JobCard({
         </span>
       </span>
     </Link>
+  );
+}
+
+type Branch = { id: string; name: string };
+
+type EnquiryStatus = "idle" | "sending" | "sent";
+
+function GeneralEnquiryForm() {
+  const { t } = useLocale();
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [status, setStatus] = useState<EnquiryStatus>("idle");
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    branch: "",
+    about: "",
+  });
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.get<Branch[]>("/store/locations").then((rows) => {
+      if (active) setBranches(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const update = (key: keyof typeof form, value: string) => {
+    setForm((previous) => ({ ...previous, [key]: value }));
+    if (error) setError(null);
+  };
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const name = form.name.trim();
+    const email = form.email.trim();
+
+    if (!name || !email) {
+      setError(t("career.errorRequired"));
+      return;
+    }
+
+    setStatus("sending");
+    setError(null);
+    try {
+      await api.post("/api/contact", {
+        name,
+        email,
+        phone: form.phone.trim(),
+        subject: t("career.generalTitle"),
+        branch: form.branch,
+        message: form.about.trim(),
+        type: "careers",
+      });
+      setStatus("sent");
+      setForm({ name: "", email: "", phone: "", branch: "", about: "" });
+      toast(t("career.generalSent"));
+    } catch {
+      setStatus("idle");
+      setError(t("career.errorGeneric"));
+    }
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="mx-auto mt-4 max-w-[520px] h-full grid grid-cols-1 gap-6 rounded-[24px] border border-[#C4C4C4] bg-white p-6 sm:grid-cols-2 sm:gap-8 sm:p-8"
+    >
+      <Field label={t("career.nameLabel")} id="enquiry-name">
+        <input
+          id="enquiry-name"
+          value={form.name}
+          onChange={(event) => update("name", event.target.value)}
+          className={INPUT}
+        />
+      </Field>
+      <Field label={t("career.emailLabel")} id="enquiry-email">
+        <input
+          id="enquiry-email"
+          type="email"
+          value={form.email}
+          onChange={(event) => update("email", event.target.value)}
+          className={INPUT}
+        />
+      </Field>
+      <Field label={t("career.phoneLabel")} id="enquiry-phone">
+        <input
+          id="enquiry-phone"
+          value={form.phone}
+          onChange={(event) => update("phone", event.target.value)}
+          className={INPUT}
+        />
+      </Field>
+      <Field label={t("career.generalBranch")} id="enquiry-branch">
+        <div className="relative">
+          <select
+            id="enquiry-branch"
+            value={form.branch}
+            onChange={(event) => update("branch", event.target.value)}
+            className={`${INPUT} appearance-none pe-12 cursor-pointer font-medium`}
+          >
+            <option value="">{t("career.generalBranchAny")}</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.name}>
+                {branch.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute end-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#FF0931]"
+            strokeWidth={2.5}
+            aria-hidden
+          />
+        </div>
+      </Field>
+      <Field label={t("career.generalAbout")} id="enquiry-about" hint={t("career.generalAboutPlaceholder")} wrapperClassName="col-span-2 sm:col-span-2">
+        <textarea
+          id="enquiry-about"
+          rows={4}
+          value={form.about}
+          onChange={(event) => update("about", event.target.value)}
+          className={INPUT}
+        />
+      </Field>
+      {error && (
+        <p role="alert" className={`col-span-2 sm:col-span-2 m-0 rounded-[10px] border border-[#FF0931]/30 bg-[#FF0931]/10 px-4 py-3 text-[14px] text-[#C4001F] ${INTER}`}>
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={status === "sending"}
+        className={`col-span-2 sm:col-span-2 mt-2 flex w-full items-center justify-between gap-4 rounded-[14px] px-7 py-5 text-white transition-colors ${
+          status === "sending" ? "cursor-not-allowed bg-[#B8B8B8]" : "cursor-pointer bg-[#FF0931] hover:bg-[#E0082C]"
+        }`}
+      >
+        <span className={`text-[16px] font-semibold uppercase ${INTER}`}>
+          {status === "sending" ? t("career.generalSending") : t("career.generalSubmit")}
+        </span>
+        <span aria-hidden>&rarr;</span>
+      </button>
+    </form>
+  );
+}
+
+function Field({
+  label,
+  id,
+  hint,
+  children,
+  wrapperClassName,
+}: {
+  label: string;
+  id: string;
+  hint?: string;
+  children: React.ReactNode;
+  wrapperClassName?: string;
+}) {
+  return (
+    <div className={wrapperClassName || ""}>
+      <label htmlFor={id} className={`mb-2 block text-[14px] font-semibold text-black ${INTER}`}>
+        {label}
+      </label>
+      {children}
+      {hint && <p className={`mt-2 text-[13px] leading-[140%] text-black/45 ${INTER}`}>{hint}</p>}
+    </div>
   );
 }

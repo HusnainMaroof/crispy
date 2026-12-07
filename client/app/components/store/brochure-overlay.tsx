@@ -91,9 +91,14 @@ export default function BrochureOverlay({
   /** Set only when the browser blocked the new tab, so a link is shown instead. */
   const [brochureUrl, setBrochureUrl] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  /** Shown right before download so the franchise team has a number to call. */
+  const [askingPhone, setAskingPhone] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState("");
 
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
   const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
   // Guards against a second check firing while the first is still running.
   const checkingRef = useRef(false);
@@ -191,9 +196,17 @@ export default function BrochureOverlay({
 
   function handleNameSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const clean = name.trim();
-    if (!clean) return;
-    onSessionChange({ stage: "email", name: clean });
+    if (!name.trim()) {
+      nameRef.current?.focus();
+      return;
+    }
+    if (!phone.trim()) {
+      setPhoneError(t("brochure.phoneError"));
+      phoneRef.current?.focus();
+      return;
+    }
+    setPhoneError("");
+    onSessionChange({ stage: "email", name: name.trim() });
     goTo("email");
   }
 
@@ -326,6 +339,7 @@ export default function BrochureOverlay({
     const res = await postJson<{ url: string }>("/api/franchise/brochure", {
       name: session.name,
       email: session.email,
+      phone,
       token: session.token,
       locale,
     });
@@ -340,6 +354,8 @@ export default function BrochureOverlay({
       }
       return;
     }
+    setAskingPhone(false);
+    setPhone("");
     if (tab) {
       tab.opener = null;
       tab.location.href = res.data.url;
@@ -347,6 +363,17 @@ export default function BrochureOverlay({
       // Pop-up blocked: keep the visitor here and show a plain link instead.
       setBrochureUrl(res.data.url);
     }
+  }
+
+  async function submitPhone() {
+    const clean = phone.trim();
+    if (!clean) {
+      setPhoneError(t("brochure.phoneError"));
+      phoneRef.current?.focus();
+      return;
+    }
+    setPhoneError("");
+    await downloadBrochure();
   }
 
   const dir = locale === "ar" ? "rtl" : "ltr";
@@ -477,8 +504,40 @@ export default function BrochureOverlay({
               onChange={(e) => setName(e.target.value)}
               className={INPUT_CLS}
             />
+            <label htmlFor="brochure-phone" className={`mt-6 mb-2 block text-[13px] font-semibold text-white ${INTER}`}>
+              {t("brochure.phoneLabel")}
+              <span className="text-[#FF0931]"> *</span>
+            </label>
+            <input
+              ref={phoneRef}
+              id="brochure-phone"
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              maxLength={40}
+              autoComplete="tel"
+              placeholder={t("brochure.phonePlaceholder")}
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setPhoneError("");
+              }}
+              aria-invalid={step === "name" && phoneError ? true : undefined}
+              className={INPUT_CLS}
+            />
+            {phoneError && step === "name" && (
+              <p role="alert" className={`m-0 mt-2 min-h-[20px] text-[13px] leading-[150%] text-[#FF4D6A] ${INTER}`}>
+                {phoneError}
+              </p>
+            )}
             {step === "name" && <StatusLine error="" notice="" />}
-            <button type="submit" disabled={!name.trim()} className={`mt-4 ${PRIMARY_BTN}`} style={BTN_STYLE}>
+            <button
+              type="submit"
+              disabled={!name.trim() || !phone.trim()}
+              className={`mt-4 ${PRIMARY_BTN}`}
+              style={BTN_STYLE}
+            >
               {t("brochure.next")}
               <ArrowIcon />
             </button>
@@ -607,21 +666,88 @@ export default function BrochureOverlay({
               </a>
             )}
             <div className="mt-3 flex flex-col gap-3">
-              <OptionCard
-                primary
-                icon={<DownloadIcon />}
-                title={busy && step === "choose" ? t("brochure.downloading") : t("brochure.download")}
-                description={t("brochure.downloadHint")}
-                onClick={() => void downloadBrochure()}
-                disabled={busy}
-              />
-              <OptionCard
-                icon={<FormIcon />}
-                title={t("brochure.submitForm")}
-                description={t("brochure.submitHint")}
-                onClick={onApply}
-                disabled={busy}
-              />
+              {askingPhone ? (
+                <>
+                  <h3
+                    className={`m-0 mb-2 uppercase text-white ${KOROLEV}`}
+                    style={{ fontSize: "clamp(20px, 4vw, 30px)", fontWeight: 900, lineHeight: "110%" }}
+                  >
+                    {t("brochure.phoneTitle")}
+                  </h3>
+                  <p className={`m-0 mb-6 text-[#8f8f8f] ${INTER}`} style={BODY_STYLE}>
+                    {t("brochure.phoneBody")}
+                  </p>
+                  <label
+                    htmlFor="brochure-phone"
+                    className={`mt-2 mb-2 block text-[13px] font-semibold text-white ${INTER}`}
+                  >
+                    {t("brochure.phoneLabel")}
+                    <span className="text-[#FF0931]"> *</span>
+                  </label>
+                  <input
+                    ref={phoneRef}
+                    id="brochure-phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    dir="ltr"
+                    maxLength={40}
+                    autoComplete="tel"
+                    placeholder={t("brochure.phonePlaceholder")}
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      setPhoneError("");
+                    }}
+                    aria-invalid={phoneError ? true : undefined}
+                    className={INPUT_CLS}
+                  />
+                  {phoneError && (
+                    <p role="alert" className={`m-0 mt-2 min-h-[20px] text-[13px] leading-[150%] text-[#FF4D6A] ${INTER}`}>
+                      {phoneError}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAskingPhone(false)}
+                    disabled={busy}
+                    className={`self-start ${LINK_BTN}`}
+                  >
+                    {t("brochure.phoneBack")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={submitPhone}
+                    disabled={busy || !phone.trim()}
+                    className={`mt-4 ${PRIMARY_BTN}`}
+                    style={BTN_STYLE}
+                  >
+                    {busy ? t("brochure.downloading") : t("brochure.phoneDownload")}
+                    <ArrowIcon />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <OptionCard
+                    primary
+                    icon={<DownloadIcon />}
+                    title={busy && step === "choose" ? t("brochure.downloading") : t("brochure.download")}
+                    description={t("brochure.downloadHint")}
+                    onClick={() => {
+                      setAskingPhone(true);
+                      window.setTimeout(() => phoneRef.current?.focus(), 120);
+                    }}
+                    disabled={busy}
+                  />
+                  <OptionCard
+                    icon={<FormIcon />}
+                    title={t("brochure.submitForm")}
+                    description={t("brochure.submitHint")}
+                    onClick={onApply}
+                    disabled={busy}
+                  />
+                </>
+              )}
             </div>
             <button
               type="button"

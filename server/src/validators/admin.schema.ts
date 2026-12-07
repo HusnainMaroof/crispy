@@ -48,7 +48,9 @@ export const jobPostUpdateSchema = jobPostSchema
 export const contactMessageSchema = z.object({
   name: z.string().min(1).max(200),
   email: z.string().email(),
+  phone: z.string().trim().max(40).optional().default(""),
   subject: z.string().min(1).max(200),
+  branch: z.string().trim().max(80).optional().default(""),
   message: z.string().min(1).max(2000),
   type: z.enum(["general", "franchise", "careers", "press"]),
 });
@@ -73,6 +75,7 @@ export const verifyCheckSchema = z.object({
 export const brochureRequestSchema = z.object({
   name: z.string().trim().max(200).optional().default(""),
   email: z.string().trim().email().max(254),
+  phone: z.string().trim().max(40).optional().default(""),
   token: verificationToken,
   locale: z.enum(["en", "ar"]).optional().default("en"),
 });
