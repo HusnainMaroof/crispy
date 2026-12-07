@@ -25,7 +25,7 @@ const IMAGE_TYPES = "image/jpeg,image/png,image/webp,image/avif";
 const VIDEO_TYPES = "video/mp4,video/webm,video/quicktime";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
-const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
 export const fieldClass = "mt-2 w-full rounded-xl border border-white/10 bg-black px-3 py-2.5 text-sm text-white outline-none transition-colors placeholder:text-white/25 hover:border-white/25 focus:border-[#FF0931] focus:ring-2 focus:ring-[#FF0931]/25";
 const smallButton = "cursor-pointer rounded-lg border border-white/15 px-3 py-2 text-xs text-white/70 transition-colors hover:border-white/30 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
@@ -105,7 +105,7 @@ function MediaInput({ field, value, onChange, disabled = false }: { field: Extra
           />
         </label>
       </div>
-      <Hint text={field.hint ?? (isPdf ? "PDF, up to 10 MB." : isVideo ? "MP4, WebM or MOV, up to 50 MB." : "JPEG, PNG, WebP or AVIF, up to 5 MB.")} />
+      <Hint text={field.hint ?? (isPdf ? "PDF, up to 5 MB." : isVideo ? "MP4, WebM or MOV, up to 50 MB." : "JPEG, PNG, WebP or AVIF, up to 5 MB.")} />
     </div>
   );
 }

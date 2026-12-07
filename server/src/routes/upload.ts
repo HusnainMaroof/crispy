@@ -22,10 +22,10 @@ export const uploadMedia = multer({
   },
 });
 
-/** Brochure PDFs for the CMS. Up to 25 MB comes in, and it must be 10 MB or less after compression. */
+/** Brochure PDFs for the CMS. Up to 5 MB, compressed before it is stored. */
 export const uploadPdf = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     cb(null, file.mimetype === "application/pdf");
   },

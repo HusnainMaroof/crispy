@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     // disk and CPU on Windows, which crashed `next dev`. Off: a cold start
     // recompiles, but the machine stays responsive.
     turbopackFileSystemCacheForDev: false,
+    // middleware.ts also runs on /api, and Next cuts request bodies there at
+    // 10 MB by default. Admin uploads go up to 25 MB (PDF) and 50 MB (video).
+    proxyClientMaxBodySize: "60mb",
   },
   images: {
     remotePatterns: [

@@ -10,6 +10,7 @@ export const ERROR_CODES = {
   CONFLICT: "ERR_CONFLICT",
   ITEM_UNAVAILABLE: "ERR_ITEM_UNAVAILABLE",
   UNAVAILABLE: "ERR_UNAVAILABLE",
+  PDF_TOO_LARGE: "ERR_PDF_TOO_LARGE",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

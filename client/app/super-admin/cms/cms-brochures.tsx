@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { ExternalLink, FileText, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ExternalLink, FileText, FileWarning, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 
 export type Brochure = { title: string; file: string };
 export type BrochureContent = { items: Brochure[]; shown: string };
 
 const MAX_BROCHURES = 4;
-const MAX_PDF_BYTES = 25 * 1024 * 1024;
+const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const LANGUAGE: Record<"en" | "ar", string> = { en: "English", ar: "Arabic" };
 
 type UploadResult = { url: string; before: number; after: number };
@@ -35,8 +35,7 @@ async function uploadPdf(file: File): Promise<UploadResult | null> {
     return null;
   }
   if (file.size > MAX_PDF_BYTES) {
-    toast.error("PDF must be 25 MB or smaller.");
-    return null;
+    throw Object.assign(new Error("The limit is 5 MB."), { code: "ERR_TOO_LARGE_LOCAL" });
   }
   const body = new FormData();
   body.append("file", file);
@@ -46,6 +45,72 @@ async function uploadPdf(file: File): Promise<UploadResult | null> {
     ? `Uploaded and compressed from ${megabytes(result.before)} to ${megabytes(result.after)}.`
     : "Uploaded. Publish to put it live.");
   return result;
+}
+
+/** Error codes that mean "this file is too big", from the browser check, nginx, multer or the compressor. */
+const TOO_LARGE_CODES = new Set(["ERR_TOO_LARGE_LOCAL", "ERR_TOO_LARGE", "ERR_LIMIT_FILE_SIZE", "ERR_PDF_TOO_LARGE"]);
+
+type TooLarge = { name: string; size: number; message: string; code: string };
+
+function TooLargeDialog({ info, onClose }: { info: TooLarge; onClose: () => void }) {
+  // Only the server's own size checks are certain. A 413 from in front of it
+  // on a small file means its upload limit is set too low.
+  const serverLimit = info.code === "ERR_TOO_LARGE" && info.size <= MAX_PDF_BYTES;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+      onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="pdf-too-large-title"
+        aria-describedby="pdf-too-large-body"
+        onClick={(event) => event.stopPropagation()}
+        className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0b0b0b] p-6 shadow-2xl"
+      >
+        <div className="flex items-start gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
+            <FileWarning aria-hidden className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="pdf-too-large-title" className="text-base font-semibold text-white">This PDF is too large</h2>
+            <p id="pdf-too-large-body" className="mt-1 text-sm leading-relaxed text-white/65">
+              <span className="break-all font-medium text-white">{info.name}</span> is {megabytes(info.size)}. {info.message}
+            </p>
+          </div>
+        </div>
+
+        {serverLimit ? (
+          <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-xs leading-relaxed text-amber-200">
+            Files up to 5 MB should be accepted, so the server&apos;s upload limit is set too low. Ask your developer to raise it, then try again.
+          </p>
+        ) : (
+          <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs leading-relaxed text-white/65">
+            <p className="font-medium text-white/85">To make it smaller:</p>
+            <ul className="mt-2 list-disc space-y-1 ps-4">
+              <li>Canva: Share, Download, PDF Standard, and tick &ldquo;Compress file&rdquo;.</li>
+              <li>Adobe Acrobat: File, Save as Other, Reduced Size PDF.</li>
+              <li>Or use any online PDF compressor.</li>
+            </ul>
+            <p className="mt-2">Then upload it again. Brochures must be 5 MB or smaller.</p>
+          </div>
+        )}
+
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            autoFocus
+            onClick={onClose}
+            className="h-10 cursor-pointer rounded-full bg-[#FF0931] px-6 text-sm font-medium text-white transition hover:brightness-110"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function PickFile({ label, busy, onFile, className }: { label: string; busy: boolean; onFile: (file: File) => void; className: string }) {
@@ -73,7 +138,18 @@ export function BrochureEditor({ value, locale, onChange }: { value: BrochureCon
   const [busy, setBusy] = useState<number | "new" | null>(null);
   // Brochure waiting for the delete confirmation.
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  // File that was too large, shown in a popup instead of a toast.
+  const [tooLarge, setTooLarge] = useState<TooLarge | null>(null);
   const { items } = value;
+
+  function uploadFailed(err: unknown, file: File) {
+    const code = (err as { code?: unknown } | null)?.code;
+    if (typeof code === "string" && TOO_LARGE_CODES.has(code)) {
+      setTooLarge({ name: file.name, size: file.size, message: err instanceof Error ? err.message : "", code });
+      return;
+    }
+    toast.error(err instanceof Error ? err.message : "Upload failed");
+  }
   // -1 when every brochure is switched off.
   const picked = Number(value.shown) - 1;
   const shownIndex = picked >= 0 && picked < items.length ? picked : -1;
@@ -88,7 +164,7 @@ export function BrochureEditor({ value, locale, onChange }: { value: BrochureCon
       const next = [...items, { title: file.name.replace(/\.pdf$/i, "").slice(0, 80), file: result.url }];
       onChange({ items: next, shown: items.length === 0 ? "1" : value.shown });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Upload failed");
+      uploadFailed(err, file);
     } finally {
       setBusy(null);
     }
@@ -101,7 +177,7 @@ export function BrochureEditor({ value, locale, onChange }: { value: BrochureCon
       const result = await uploadPdf(file);
       if (result) onChange({ ...value, items: items.map((item, position) => position === index ? { ...item, file: result.url } : item) });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Upload failed");
+      uploadFailed(err, file);
     } finally {
       setBusy(null);
     }
@@ -240,7 +316,8 @@ export function BrochureEditor({ value, locale, onChange }: { value: BrochureCon
           )}
         </div>
       )}
-      <p className="text-xs text-white/40">PDF only, up to 25 MB. Each file is compressed on upload and must end up 10 MB or less.</p>
+      <p className="text-xs text-white/40">PDF only, up to 5 MB. Each file is also compressed on upload.</p>
+      {tooLarge && <TooLargeDialog info={tooLarge} onClose={() => setTooLarge(null)} />}
     </div>
   );
 }

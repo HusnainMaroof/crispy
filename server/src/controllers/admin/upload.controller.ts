@@ -1,12 +1,13 @@
 import type { Request, Response } from "express";
 import { sendSuccess } from "../../utils/response.js";
-import { BadRequestException, InternalServerException } from "../../utils/app-error.js";
+import { AppError, BadRequestException, ERROR_CODES, InternalServerException } from "../../utils/app-error.js";
+import { HTTPSTATUS } from "../../config/http.js";
 import { signedDocumentUrl, uploadDocument, uploadImage, uploadVideo } from "../../services/upload.service.js";
 import { logger } from "../../middleware/logger.js";
 import { compressPdf } from "../../services/pdf-compress.service.js";
 
-/** Cloudinary free-plan cap for raw files. */
-const MAX_STORED_PDF_BYTES = 10 * 1024 * 1024;
+/** Brochure size limit, the same as the upload limit in routes/upload.ts. */
+const MAX_STORED_PDF_BYTES = 5 * 1024 * 1024;
 
 export const UploadController = {
   async upload(req: Request, res: Response) {
@@ -38,12 +39,18 @@ export const UploadController = {
   /** PDF brochures, compressed before upload. The bytes must start with %PDF, not just claim the type. */
   async uploadDocument(req: Request, res: Response) {
     const file = req.file;
-    if (!file) throw new BadRequestException("Choose a PDF file up to 25 MB");
+    if (!file) throw new BadRequestException("Choose a PDF file up to 5 MB");
     if (file.buffer.subarray(0, 5).toString("latin1") !== "%PDF-") throw new BadRequestException("That file is not a valid PDF");
 
     const pdf = await compressPdf(file.buffer);
     if (pdf.after > MAX_STORED_PDF_BYTES) {
-      throw new BadRequestException("This PDF is still over 10 MB after compression. Export it with smaller images and try again.");
+      // Own code, so the admin panel can show its "too large" popup.
+      const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+      throw new AppError(
+        `This PDF is ${mb(pdf.after)} after compression (it was ${mb(pdf.before)}). The limit is 5 MB.`,
+        HTTPSTATUS.BAD_REQUEST,
+        ERROR_CODES.PDF_TOO_LARGE,
+      );
     }
 
     try {

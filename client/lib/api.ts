@@ -166,8 +166,12 @@ export const api = {
     const res = await fetch(`/api${path}`, {
       method: "POST", body: formData, credentials: "include",
     });
+    // A 413 can come from nginx as an HTML page, so it is handled before parsing.
+    if (res.status === 413) {
+      throw Object.assign(new Error("This file is too large for the server to accept."), { code: "ERR_TOO_LARGE" });
+    }
     const body = await readBody<T>(res);
-    if (!body.success) throw new Error(body.error ?? "Upload failed");
+    if (!body.success) throw Object.assign(new Error(body.error ?? "Upload failed"), { code: body.code });
     return body.data as T;
   },
 };
