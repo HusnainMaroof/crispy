@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { Plus_Jakarta_Sans, Inter, Poppins } from "next/font/google";
 import { cookies } from "next/headers";
 import { Providers } from "@/app/components/providers";
 import { localeDir, resolveLocale } from "@/lib/i18n";
@@ -17,27 +16,6 @@ const korolev = localFont({
   ],
   variable: "--font-korolev",
   display: "swap",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-jakarta",
-  display: "swap",
-  subsets: ["latin"],
-});
-
-const inter = Inter({
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
-  display: "swap",
-  subsets: ["latin"],
-});
-
-const poppins = Poppins({
-  weight: ["400", "700"],
-  variable: "--font-poppins",
-  display: "swap",
-  subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
@@ -122,7 +100,7 @@ export default async function RootLayout({
   const jar = await cookies();
   const locale = resolveLocale(jar.get("crispy_locale")?.value);
   return (
-    <html lang={locale} dir={localeDir(locale)} className={`${korolev.variable} ${jakarta.variable} ${inter.variable} ${poppins.variable}`}>
+    <html lang={locale} dir={localeDir(locale)} className={korolev.variable}>
       <body>
         <Providers locale={locale}>{children}</Providers>
       </body>
