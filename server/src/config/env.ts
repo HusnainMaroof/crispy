@@ -138,7 +138,8 @@ export const envConfig = {
   FRANCHISE: {
     BROCHURE_URL: process.env.FRANCHISE_BROCHURE_URL || "https://crispiesuk.com/brochure.pdf",
     SITE_URL: process.env.PUBLIC_SITE_URL || "https://crispiesuk.com",
-    INBOX: process.env.FRANCHISE_EMAIL || "info@crispiesuk.co.uk",
+    // Optional. Unset or blank means the fixed franchise mailbox below.
+    INBOX: process.env.FRANCHISE_EMAIL?.trim() || "franchises@crispiesuk.co.uk",
   } satisfies FranchiseConfig,
 
   LOG: {
