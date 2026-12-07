@@ -12,6 +12,7 @@ const canReviewApplications = requireRole("superadmin", "branch_manager");
 
 router.get("/", canReviewApplications, asyncHandler(JobApplicationsController.list));
 router.get("/:id", canReviewApplications, asyncHandler(JobApplicationsController.getById));
+router.get("/:id/cv", canReviewApplications, asyncHandler(JobApplicationsController.cv));
 router.post("/", canReviewApplications, validate(jobApplicationSchema), asyncHandler(JobApplicationsController.create));
 router.put("/:id", canReviewApplications, validate(jobApplicationUpdateSchema), asyncHandler(JobApplicationsController.update));
 router.patch("/:id/status", canReviewApplications, validate(jobApplicationStatusSchema), asyncHandler(JobApplicationsController.updateStatus));

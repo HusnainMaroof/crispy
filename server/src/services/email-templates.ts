@@ -311,6 +311,84 @@ export function franchiseApplicationEmail(app: FranchiseApplication): { subject:
   return { subject: `Franchise application: ${app.fullName.trim()}, ${app.city.trim()}`, html: wrap(content) };
 }
 
+export type JobApplicationEmail = {
+  applicantName: string;
+  email: string;
+  phone?: string | null;
+  coverLetter?: string | null;
+  jobTitle: string;
+  branch: string;
+  /** Signed Cloudinary link, because the account will not serve the PDF directly. */
+  cvUrl?: string | null;
+  appliedAt: string;
+};
+
+/**
+ * Sent to the info@ inbox with every answer from the careers form, so the team
+ * has the application without opening the admin. Replying goes to the
+ * applicant.
+ */
+export function jobApplicationAdminEmail(app: JobApplicationEmail): { subject: string; html: string } {
+  const safe = (value: string) => escapeHtml(value.trim()) || "-";
+  const email = escapeHtml(app.email.trim());
+  const name = safe(app.applicantName);
+  const firstName = escapeHtml(app.applicantName.trim().split(/\s+/)[0] ?? "") || "the applicant";
+  const phone = app.phone ? app.phone.replace(/[^\d+]/g, "") : "";
+  const whatsapp = app.phone ? whatsappNumber(app.phone) : "";
+  const applied = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" }).format(new Date(app.appliedAt));
+
+  const caps = "font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase";
+  const heading = (text: string) => `<p style="margin:28px 0 10px;${caps};color:rgba(255,255,255,0.45)">${text}</p>`;
+  const line = "border-bottom:1px solid rgba(255,255,255,0.07);";
+  const row = (label: string, value: string, last = false) =>
+    `<tr><td style="padding:12px 16px;font-size:13px;color:rgba(255,255,255,0.55);${last ? "" : line}">${label}</td><td style="padding:12px 16px;font-size:13px;font-weight:600;color:#fff;text-align:right;${last ? "" : line}">${value}</td></tr>`;
+  const card = (rows: string) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#1a1a1a;border:1px solid rgba(255,255,255,0.08);border-radius:10px;border-collapse:separate">${rows}</table>`;
+  const action = (href: string, text: string, primary: boolean) =>
+    `<td style="padding:0 8px 8px 0"><a href="${href}" style="display:inline-block;padding:11px 18px;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;color:#fff;${primary ? "background:#DC2626" : "background:#1a1a1a;border:1px solid rgba(255,255,255,0.15)"}">${text}</a></td>`;
+
+  const content = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td><span style="display:inline-block;padding:6px 11px;border-radius:999px;background:rgba(220,38,38,0.16);${caps};color:#F87171">New job application</span></td>
+      <td style="text-align:right;font-size:12px;color:rgba(255,255,255,0.4)">${applied}</td>
+    </tr></table>
+    <h2 style="margin:18px 0 6px;font-size:26px;line-height:1.2;font-weight:800;color:#fff">${name}</h2>
+    <p style="margin:0;font-size:14px;color:rgba(255,255,255,0.6)">Applied for <strong style="color:#fff">${safe(app.jobTitle)}</strong>${app.branch ? ` at <strong style="color:#fff">${safe(app.branch)}</strong>` : ""}</p>
+
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0 0"><tr>
+      ${action(`mailto:${email}`, `Reply to ${firstName}`, true)}
+      ${phone ? action(`tel:${escapeHtml(phone)}`, "Call", false) : ""}
+      ${whatsapp ? action(`https://wa.me/${escapeHtml(whatsapp)}`, "WhatsApp", false) : ""}
+    </tr></table>
+
+    ${heading("Contact")}
+    ${card(
+      row("Email", `<a href="mailto:${email}" style="color:#F87171;text-decoration:none">${email}</a>`) +
+      row("Phone", safe(app.phone ?? "")) +
+      row("Applied", applied, true),
+    )}
+
+    ${heading("Role")}
+    ${card(
+      row("Job", safe(app.jobTitle)) +
+      row("Branch", safe(app.branch || "All branches"), true),
+    )}
+
+    ${app.coverLetter ? `${heading("Cover letter")}
+    <div style="padding:16px 18px;background:#1a1a1a;border-left:3px solid #DC2626;border-radius:0 10px 10px 0">
+      <p style="margin:0;font-size:14px;line-height:1.65;color:#fff;white-space:pre-wrap">${safe(app.coverLetter)}</p>
+    </div>` : ""}
+
+    ${heading("CV")}
+    ${app.cvUrl
+      ? `<p style="margin:0;font-size:14px;line-height:1.6;color:rgba(255,255,255,0.6)">The uploaded CV is attached as a private link.</p>${button(app.cvUrl, "Open the CV")}`
+      : `<p style="margin:0;font-size:14px;color:rgba(255,255,255,0.6)">No CV was uploaded. The candidate can be asked for one.</p>`}
+
+    <p style="margin:28px 0 0;font-size:12px;line-height:1.6;color:rgba(255,255,255,0.4)">Replying to this email goes straight to ${firstName} at ${email}. The CV link is private and expires in 7 days.</p>
+  `;
+  return { subject: `Job application: ${app.applicantName.trim()} - ${app.jobTitle.trim()}`, html: wrap(content) };
+}
+
 const OTP_COPY = {
   en: {
     subject: (code: string) => `${code} is your Crispies verification code`,

@@ -124,9 +124,13 @@ export default function CareerDetailPage({ job }: { job: StoreJobPost }) {
       markJobApplied(job.id);
       setStatus("sent");
       toast.success(t("career.sentTitle"));
-    } catch {
+    } catch (err) {
       setStatus("idle");
-      setError({ message: t("career.errorGeneric"), field: "form" });
+      // The post can close or be deleted while the page is open. The server
+      // then answers 404, and a generic failure message would hide the real
+      // reason from the candidate.
+      const gone = err instanceof Error && /not found/i.test(err.message);
+      setError({ message: t(gone ? "career.errorClosed" : "career.errorGeneric"), field: "form" });
     }
   }
 

@@ -94,6 +94,15 @@ export function useJobApplications() {
     []
   );
 
+  /**
+   * CVs are private PDFs in Cloudinary, so the stored URL is not openable. The
+   * server hands back a short signed link instead.
+   */
+  const getCvLink = useCallback(async (id: string) => {
+    const { url } = await api.get<{ url: string }>(`/admin/job-applications/${id}/cv`);
+    return url;
+  }, []);
+
   const deleteApplication = useCallback(async (id: string) => {
     await api.delete(`/admin/job-applications/${id}`);
     setApplications((prev) => prev.filter((app) => app.id !== id));
@@ -108,6 +117,7 @@ export function useJobApplications() {
     fetchApplications,
     updateApplicationStatus,
     updateApplicationNotes,
+    getCvLink,
     deleteApplication,
   };
 }

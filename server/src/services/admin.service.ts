@@ -5,6 +5,11 @@ import { slugifyBranchName } from "../utils/slug.js";
 import { rethrow, serialize } from "../utils/db.js";
 import { getAccessibleLocationIds } from "./branch-access.service.js";
 import { geocoder, logGeocoderFailure } from "./geocoding.service.js";
+import { sendEmail } from "./email.service.js";
+import { jobApplicationAdminEmail } from "./email-templates.js";
+import { destroyRawAsset, signedDocumentUrl } from "./upload.service.js";
+import { envConfig } from "../config/env.js";
+import { logger } from "../middleware/logger.js";
 import type { PageRequest } from "../utils/pagination.js";
 import type { AuthPayload } from "../types/responses.js";
 import type { Location, BusinessSettings, JobPost, JobApplication, ContactMessage } from "../types/models.js";
@@ -396,12 +401,26 @@ export async function updateJobPost(id: string, input: Record<string, unknown>):
 }
 
 export async function deleteJobPost(id: string): Promise<void> {
+  let cvUrls: string[] = [];
   try {
+    // The applications are removed by the cascade on the post, so their stored
+    // CVs have to be collected first. Otherwise every deleted post left its
+    // candidates' PDFs behind in Cloudinary with nothing pointing at them.
+    const rows = await db().job_applications.findMany({
+      where: { job_post_id: id },
+      select: { cv_url: true },
+    });
+    cvUrls = rows.map((row) => row.cv_url).filter((url): url is string => Boolean(url));
+
     await db().job_posts.delete({ where: { id } });
     void invalidateJobsCache();
   } catch (error) {
     rethrow(error, "Job post not found");
   }
+
+  // Best effort and after the row is gone, so a Cloudinary outage cannot block
+  // the delete. `destroyRawAsset` logs failures and never throws.
+  await Promise.all(cvUrls.map((url) => destroyRawAsset(url)));
 }
 
 /**
@@ -518,9 +537,36 @@ export async function assertJobApplicationAccess(
   return getJobApplicationById(id);
 }
 
+/** The team may open the CV days later, so the link in the email is long-lived. */
+const CV_LINK_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * Tells the info@ inbox about a new application with every answer from the
+ * form. Best effort: the row is already saved, so a mail failure must not turn
+ * a successful application into an error the candidate sees.
+ */
+async function notifyNewJobApplication(app: JobApplication, post: { title: string; location: string }) {
+  const mail = jobApplicationAdminEmail({
+    applicantName: app.applicant_name,
+    email: app.email,
+    phone: app.phone,
+    coverLetter: app.cover_letter,
+    jobTitle: post.title,
+    branch: post.location,
+    cvUrl: app.cv_url ? signedDocumentUrl(app.cv_url, CV_LINK_SECONDS) : null,
+    appliedAt: app.created_at,
+  });
+  await sendEmail({
+    to: envConfig.EMAIL.ADMIN_EMAIL,
+    subject: mail.subject,
+    htmlContent: mail.html,
+    replyTo: app.email,
+  }).catch((error) => logger.error({ error }, "Job application email failed to send"));
+}
+
 export async function createJobApplication(
   input: Record<string, unknown>,
-  options?: { activeOnly?: boolean },
+  options?: { activeOnly?: boolean; notifyTeam?: boolean },
 ): Promise<JobApplication> {
   const jobId = typeof input.job_post_id === "string" ? input.job_post_id : "";
   if (!jobId) throw new NotFoundException("Job post not found");
@@ -532,7 +578,10 @@ export async function createJobApplication(
     // Public apply uses the same visibility as GET /api/store/jobs/:id: anything
     // other than active is "not found", including a missing id, so the response
     // does not reveal that a draft or closed post exists.
-    const post = await db().job_posts.findUnique({ where: { id: jobId }, select: { id: true, status: true } });
+    const post = await db().job_posts.findUnique({
+      where: { id: jobId },
+      select: { id: true, status: true, title: true, location: true },
+    });
     if (!post || (options?.activeOnly && post.status !== "active")) {
       throw new NotFoundException("Job post not found");
     }
@@ -540,7 +589,7 @@ export async function createJobApplication(
     // The insert and the counter belong to one unit of work. Untx'd, a failure
     // between them left applications permanently miscounted, and two
     // concurrent applications could interleave their read-modify-write.
-    return await db().$transaction(async (tx) => {
+    const application = await db().$transaction(async (tx) => {
       const row = await tx.job_applications.create({
         data: {
           ...(input as Prisma.job_applicationsUncheckedCreateInput),
@@ -551,8 +600,11 @@ export async function createJobApplication(
         where: { id: jobId },
         data: { applications: { increment: 1 } },
       });
-      return serialize(row);
+      return serialize<JobApplication>(row);
     });
+
+    if (options?.notifyTeam) await notifyNewJobApplication(application, post);
+    return application;
   } catch (error) {
     rethrow(error, "Job application not found");
   }
@@ -580,7 +632,10 @@ export async function updateJobApplication(id: string, input: Record<string, unk
  */
 export async function deleteJobApplication(id: string): Promise<void> {
   try {
-    const row = await db().job_applications.findUnique({ where: { id }, select: { job_post_id: true } });
+    const row = await db().job_applications.findUnique({
+      where: { id },
+      select: { job_post_id: true, cv_url: true },
+    });
     if (!row) throw new NotFoundException("Job application not found");
 
     await db().$transaction(async (tx) => {
@@ -590,6 +645,10 @@ export async function deleteJobApplication(id: string): Promise<void> {
         data: { applications: { decrement: 1 } },
       });
     });
+
+    // Same rule as a deleted post: the row is gone, so its CV should not stay
+    // in Cloudinary. Best effort, after the delete.
+    if (row.cv_url) await destroyRawAsset(row.cv_url);
   } catch (error) {
     rethrow(error, "Job application not found");
   }

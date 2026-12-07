@@ -361,6 +361,7 @@ function ReviewApplicationsTab() {
     error,
     fetchApplications,
     updateApplicationStatus,
+    getCvLink,
     deleteApplication,
   } = useJobApplications();
   const { jobPosts, fetchJobPosts } = useJobPosts();
@@ -412,6 +413,22 @@ function ReviewApplicationsTab() {
       toast.error("Failed to update status");
     } finally {
       setPendingAppId(null);
+    }
+  };
+
+  /**
+   * The stored CV URL returns an error on its own, so the tab is opened first
+   * and then pointed at the signed link the server returns.
+   */
+  const handleOpenCv = async (app: AdminJobApplication) => {
+    const tab = window.open("", "_blank");
+    try {
+      const url = await getCvLink(app.id);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+    } catch (err) {
+      tab?.close();
+      toast.error(err instanceof Error ? err.message : "Could not open the CV");
     }
   };
 
@@ -536,18 +553,17 @@ function ReviewApplicationsTab() {
                         <h5 className="mb-2 text-xs font-medium uppercase tracking-wider text-white/40">Documents</h5>
                         <div className="space-y-1 text-sm">
                           {app.cvUrl ? (
-                            <a
-                              href={app.cvUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenCv(app)}
                               aria-label={`View CV of ${app.applicantName}`}
-                              className="inline-flex min-h-11 items-center gap-1 text-brand-red hover:underline"
+                              className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-brand-red hover:underline"
                             >
                               <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                               </svg>
                               View CV
-                            </a>
+                            </button>
                           ) : (
                             <span className="text-white/30">No CV uploaded</span>
                           )}

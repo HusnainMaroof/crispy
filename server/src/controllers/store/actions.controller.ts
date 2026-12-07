@@ -28,9 +28,11 @@ export const ActionsController = {
 
   async applyForJob(req: Request, res: Response) {
     // Same rule as the public job page: draft and closed posts are not found.
+    // Public applications are emailed to the info@ inbox; an application typed
+    // in by an admin is not, because the team already has it.
     const application = await createJobApplication(
       { ...req.body, job_post_id: req.params.id },
-      { activeOnly: true },
+      { activeOnly: true, notifyTeam: true },
     );
     sendSuccess(res, application, 201);
   },

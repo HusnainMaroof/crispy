@@ -9,7 +9,8 @@ import {
   assertJobApplicationAccess,
 } from "../../services/admin.service.js";
 import { getAccessibleLocationIds } from "../../services/branch-access.service.js";
-import { NotFoundException } from "../../utils/app-error.js";
+import { signedDocumentUrl } from "../../services/upload.service.js";
+import { BadRequestException, NotFoundException } from "../../utils/app-error.js";
 import { resolvePage, sendPaged } from "../../utils/pagination.js";
 import { sendSuccess } from "../../utils/response.js";
 
@@ -39,6 +40,21 @@ export const JobApplicationsController = {
   async getById(req: Request, res: Response) {
     const app = await assertJobApplicationAccess(req.admin!, req.params.id as string);
     sendSuccess(res, app);
+  },
+
+  /**
+   * The stored CV is a PDF in Cloudinary, and this account refuses to serve
+   * PDFs from plain public URLs. The grid used to link the raw URL and the
+   * browser got an error page, so the admin asks for a short signed link here
+   * instead, exactly like the brochure picker does.
+   */
+  async cv(req: Request, res: Response) {
+    const app = await assertJobApplicationAccess(req.admin!, req.params.id as string);
+    const signed = app.cv_url ? signedDocumentUrl(app.cv_url, 10 * 60) : "";
+    if (!signed || signed === app.cv_url) {
+      throw new BadRequestException("No CV is stored for this application");
+    }
+    sendSuccess(res, { url: signed });
   },
 
   async create(req: Request, res: Response) {

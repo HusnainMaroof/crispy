@@ -40,8 +40,10 @@ export function uploadVideo(buffer: Buffer, folder = "uploads"): Promise<UploadR
  * "View CV" link would point at a URL no browser can preview.
  */
 export function uploadDocument(buffer: Buffer, extension = "pdf", folder = "cvs", prefix = "cv"): Promise<UploadResult> {
+  // `folder` is already applied to the id by Cloudinary, so repeating it in the
+  // public id stored every file at `cvs/cvs/...`.
   return uploadMedia(buffer, folder, "raw", {
-    public_id: `${folder}/${prefix}-${crypto.randomUUID()}.${extension}`,
+    public_id: `${prefix}-${crypto.randomUUID()}.${extension}`,
   });
 }
 
