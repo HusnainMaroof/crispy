@@ -39,6 +39,21 @@ type CloudinaryConfig = {
   API_SECRET: string;
 };
 
+/**
+ * Resend's shared test sender (`onboarding@resend.dev`, anything @resend.dev)
+ * only delivers to the Resend account owner and mail sent from it arrives
+ * marked as a test, with `[TEST]` in front of the subject. Production must send
+ * from a verified crispiesuk address, so a leftover test sender is swapped for
+ * the real one and reported once at boot rather than silently reaching nobody.
+ */
+const RESEND_TEST_SENDER = /@resend\.dev\b/i;
+
+function productionSender(value: string, fallback: string): string {
+  if (process.env.NODE_ENV !== "production" || !RESEND_TEST_SENDER.test(value)) return value;
+  console.error(`[env] "${value}" is a Resend test sender. Using "${fallback}" in production instead.`);
+  return fallback;
+}
+
 type FranchiseConfig = {
   /** Where the emailed brochure link points. Must be an absolute https URL. */
   BROCHURE_URL: string;
@@ -126,7 +141,7 @@ export const envConfig = {
 
   EMAIL: {
     RESEND_API_KEY: required("RESEND_API_KEY"),
-    EMAIL_FROM: required("EMAIL_FROM", "onboarding@resend.dev"),
+    EMAIL_FROM: productionSender(required("EMAIL_FROM", "onboarding@resend.dev"), "Crispies <info@crispiesuk.co.uk>"),
     ADMIN_EMAIL: required("ADMIN_EMAIL", process.env.superADMIN_EMAIL),
     LOGO_URL: process.env.EMAIL_LOGO_URL?.trim() || "",
   } satisfies EmailConfig,
@@ -142,7 +157,10 @@ export const envConfig = {
     SITE_URL: process.env.PUBLIC_SITE_URL || "https://crispiesuk.com",
     // Optional. Unset or blank means the fixed franchise mailbox below.
     INBOX: process.env.FRANCHISE_EMAIL?.trim() || "franchises@crispiesuk.co.uk",
-    FROM: process.env.FRANCHISE_EMAIL_FROM?.trim() || "Crispies <franchises@crispiesuk.co.uk>",
+    FROM: productionSender(
+      process.env.FRANCHISE_EMAIL_FROM?.trim() || "Crispies <franchises@crispiesuk.co.uk>",
+      "Crispies <franchises@crispiesuk.co.uk>",
+    ),
   } satisfies FranchiseConfig,
 
   LOG: {

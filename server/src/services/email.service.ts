@@ -65,6 +65,17 @@ function withLogo(html: string, attachments: EmailAttachment[] = []): { html: st
   return { html, attachments: [...attachments, ...logo.attachments] };
 }
 
+/**
+ * A recipient has to be a bare address. `FRANCHISE_EMAIL` and `ADMIN_EMAIL` are
+ * sometimes written in the display-name form, `Crispies <franchises@...>`, and
+ * that string is not a deliverable address. The sender keeps its friendly name;
+ * `to` and `replyTo` do not.
+ */
+export function addressOnly(value: string): string {
+  const match = /<([^>]+)>/.exec(value);
+  return (match ? match[1] : value).trim();
+}
+
 export async function sendEmail({ to, from, subject, htmlContent, replyTo, text, attachments: extra }: SendEmailProps) {
   const { html: withLogoHtml, attachments } = withLogo(htmlContent, extra);
   try {
@@ -72,10 +83,10 @@ export async function sendEmail({ to, from, subject, htmlContent, replyTo, text,
     // failure shapes have to be checked or a bad send looks like a success.
     const { data, error } = await resend.emails.send({
       from: from ?? envConfig.EMAIL.EMAIL_FROM,
-      to: [to],
+      to: [addressOnly(to)],
       subject,
       html: withLogoHtml,
-      ...(replyTo ? { replyTo } : {}),
+      ...(replyTo ? { replyTo: addressOnly(replyTo) } : {}),
       ...(text ? { text } : {}),
       ...(attachments?.length ? { attachments } : {}),
     });
