@@ -464,6 +464,7 @@ export async function createContactMessage(input: Record<string, unknown>): Prom
       branch = "",
       message = "",
       type = "general",
+      cvUrl = "",
     } = input as {
       name?: unknown;
       email?: unknown;
@@ -472,6 +473,7 @@ export async function createContactMessage(input: Record<string, unknown>): Prom
       branch?: unknown;
       message?: unknown;
       type?: unknown;
+      cvUrl?: unknown;
     };
     const row = await db().contact_messages.create({
       data: {
@@ -483,14 +485,14 @@ export async function createContactMessage(input: Record<string, unknown>): Prom
         read: false,
       },
     });
-    // Tell the team inbox about the message. A mail failure must not stop the
-    // message from being saved.
+    // Tell the team inbox about the message. A mail failure must not stop the    // message from being saved.
     try {
       await sendAdminEmail(
         `New Crispies contact message (${type})`,
         `<p><strong>Name:</strong> ${escapeHtml(name)}</p>
          <p><strong>Email:</strong> ${escapeHtml(email)}</p>
          <p><strong>Phone:</strong> ${escapeHtml(phone) || "—"}</p>
+         ${cvUrl ? `<p><strong>CV:</strong> <a href="${escapeHtml(cvUrl)}" target="_blank" rel="noopener">View CV</a></p>` : ""}
          <p><strong>Branch:</strong> ${escapeHtml(branch) || "—"}</p>
          <p><strong>Message:</strong><br>${escapeHtml(message)}</p>`,
       );

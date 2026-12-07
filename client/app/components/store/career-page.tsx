@@ -260,6 +260,7 @@ function GeneralEnquiryForm() {
     phone: "",
     branch: "",
     about: "",
+    cvUrl: "",
   });
   const [error, setError] = useState<string | null>(null);
 
@@ -298,10 +299,11 @@ function GeneralEnquiryForm() {
         subject: t("career.generalTitle"),
         branch: form.branch,
         message: form.about.trim(),
+        cvUrl: form.cvUrl,
         type: "careers",
       });
       setStatus("sent");
-      setForm({ name: "", email: "", phone: "", branch: "", about: "" });
+      setForm({ name: "", email: "", phone: "", branch: "", about: "", cvUrl: "" });
       toast(t("career.generalSent"));
     } catch {
       setStatus("idle");
@@ -370,6 +372,24 @@ function GeneralEnquiryForm() {
           className={INPUT}
         />
       </Field>
+      <Field label="CV" id="enquiry-cv" wrapperClassName="col-span-2 sm:col-span-2">
+        <input
+          type="file"
+          id="enquiry-cv"
+          accept="application/pdf, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          value={form.cvUrl}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const formData = new FormData();
+            formData.append("file", file);
+            api.upload<{ url: string }>("/jobs/cv", formData).then((result) => {
+              setForm((prev) => ({ ...prev, cvUrl: result.url }));
+            });
+          }}
+          className={`${INPUT} cursor-pointer`}
+        />
+      </Field>
       {error && (
         <p role="alert" className={`col-span-2 sm:col-span-2 m-0 rounded-[10px] border border-[#FF0931]/30 bg-[#FF0931]/10 px-4 py-3 text-[14px] text-[#C4001F] ${INTER}`}>
           {error}
@@ -400,9 +420,9 @@ function Field({
 }: {
   label: string;
   id: string;
-  hint?: string;
+  hint?: string | undefined;
   children: React.ReactNode;
-  wrapperClassName?: string;
+  wrapperClassName?: string | undefined;
 }) {
   return (
     <div className={wrapperClassName || ""}>
