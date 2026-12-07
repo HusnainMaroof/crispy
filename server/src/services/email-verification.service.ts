@@ -36,7 +36,7 @@ function sameHash(a: string, b: string): boolean {
  * Creates a fresh 4-digit code for the email and sends it. Any older code for
  * the same email stops working, so only the newest email in the inbox counts.
  */
-export async function sendVerificationCode(input: { name?: string; email: string; locale?: "en" | "ar" }) {
+export async function sendVerificationCode(input: { name?: string; email: string; locale?: "en" | "ar"; from?: string }) {
   const email = normalize(input.email);
   const prisma = getPrisma();
 
@@ -77,6 +77,7 @@ export async function sendVerificationCode(input: { name?: string; email: string
   });
   try {
     await sendEmail({
+      from: input.from,
       to: email,
       subject: message.subject,
       htmlContent: message.html,

@@ -61,6 +61,7 @@ export async function requestBrochure(input: BrochureRequestInput): Promise<{ em
 
   const toTeam = brochureLeadAdminEmail({ name: input.name?.trim() ?? "", email, phone: "", locale: input.locale ?? "en" });
   await sendEmail({
+    from: envConfig.FRANCHISE.FROM,
     to: envConfig.FRANCHISE.INBOX,
     subject: toTeam.subject,
     htmlContent: toTeam.html,
@@ -87,6 +88,7 @@ export async function submitApplication(input: FranchiseApplicationInput): Promi
   const toTeam = franchiseApplicationEmail(app);
   try {
     await sendEmail({
+      from: envConfig.FRANCHISE.FROM,
       to: envConfig.FRANCHISE.INBOX,
       subject: toTeam.subject,
       htmlContent: toTeam.html,
@@ -99,6 +101,7 @@ export async function submitApplication(input: FranchiseApplicationInput): Promi
   // Replies go to the franchise inbox. Best effort: the team already has it.
   const toApplicant = franchiseApplicationReceivedEmail(app, brochureUrl && signedDocumentUrl(brochureUrl, EMAIL_LINK_SECONDS));
   await sendEmail({
+    from: envConfig.FRANCHISE.FROM,
     to: app.email,
     subject: toApplicant.subject,
     htmlContent: toApplicant.html,

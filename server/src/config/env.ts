@@ -45,6 +45,8 @@ type FranchiseConfig = {
   SITE_URL: string;
   /** Inbox that receives franchise applications and brochure alerts. */
   INBOX: string;
+  /** Sender shown on franchise emails: the code, brochure and application. */
+  FROM: string;
 };
 
 type LocationConfig = {
@@ -140,6 +142,7 @@ export const envConfig = {
     SITE_URL: process.env.PUBLIC_SITE_URL || "https://crispiesuk.com",
     // Optional. Unset or blank means the fixed franchise mailbox below.
     INBOX: process.env.FRANCHISE_EMAIL?.trim() || "franchises@crispiesuk.co.uk",
+    FROM: process.env.FRANCHISE_EMAIL_FROM?.trim() || "Crispies <franchises@crispiesuk.co.uk>",
   } satisfies FranchiseConfig,
 
   LOG: {

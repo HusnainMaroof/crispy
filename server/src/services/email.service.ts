@@ -15,6 +15,8 @@ export interface EmailAttachment {
 
 interface SendEmailProps {
   to: string;
+  /** Overrides EMAIL_FROM, e.g. the franchise mailbox for franchise mail. */
+  from?: string;
   subject: string;
   htmlContent: string;
   /** Where a reply goes, e.g. the applicant, so the team can answer from the inbox. */
@@ -63,13 +65,13 @@ function withLogo(html: string, attachments: EmailAttachment[] = []): { html: st
   return { html, attachments: [...attachments, ...logo.attachments] };
 }
 
-export async function sendEmail({ to, subject, htmlContent, replyTo, text, attachments: extra }: SendEmailProps) {
+export async function sendEmail({ to, from, subject, htmlContent, replyTo, text, attachments: extra }: SendEmailProps) {
   const { html: withLogoHtml, attachments } = withLogo(htmlContent, extra);
   try {
     // Resend resolves with an { error } payload instead of throwing, so both
     // failure shapes have to be checked or a bad send looks like a success.
     const { data, error } = await resend.emails.send({
-      from: envConfig.EMAIL.EMAIL_FROM,
+      from: from ?? envConfig.EMAIL.EMAIL_FROM,
       to: [to],
       subject,
       html: withLogoHtml,
