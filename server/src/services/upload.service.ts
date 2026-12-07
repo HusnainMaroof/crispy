@@ -155,6 +155,40 @@ export function rawPublicIdFromUrl(url: string): string | null {
   return decodeURIComponent(segments.slice(4).join("/"));
 }
 
+/**
+ * Delete CVs older than 1 month from Cloudinary. Runs on a timer.
+ * Best-effort: failures are logged, never thrown.
+ */
+export async function cleanupOldCvs(): Promise<void> {
+  const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
+  const cutoff = Date.now() - ONE_MONTH_MS;
+  try {
+    const result = await cloudinary.api.resources({
+      type: "upload",
+      resource_type: "raw",
+      prefix: "cvs/",
+      max_results: 500,
+    });
+    if (!result?.resources) return;
+    const old = result.resources.filter((r: any) => {
+      const created = new Date(r.created_at).getTime();
+      return created < cutoff;
+    });
+    await Promise.all(
+      old.map((r: any) =>
+        cloudinary.uploader.destroy(r.public_id, { resource_type: "raw" }).catch((err) => {
+          logger.error({ err, publicId: r.public_id }, "Failed to delete old CV");
+        }),
+      ),
+    );
+    if (old.length > 0) {
+      logger.info({ count: old.length }, "Cleaned up old CVs");
+    }
+  } catch (error) {
+    logger.error({ err: error }, "CV cleanup failed");
+  }
+}
+
 /** Best-effort delete of an uploaded PDF. Failures are logged, never thrown. */
 export async function destroyRawAsset(url: string): Promise<void> {
   const publicId = rawPublicIdFromUrl(url);

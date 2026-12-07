@@ -25,6 +25,7 @@ import { errorHandler } from "./middleware/error-handler.js";
 import { reportError } from "./utils/error-tracker.js";
 import routes from "./routes/index.js";
 import { backfillLocationCoordinates } from "./services/admin.service.js";
+import { cleanupOldCvs } from "./services/upload.service.js";
 
 assertProductionConfig();
 
@@ -168,6 +169,11 @@ const server = app.listen(SERVER.PORT, "127.0.0.1", () => {
   backfillLocationCoordinates()
     .then((filled) => { if (filled > 0) logger.info({ filled }, "branch coordinates filled"); })
     .catch((error: unknown) => logger.warn({ err: error }, "branch coordinate backfill failed"));
+  // Clean up CVs older than 1 month on startup, then daily.
+  cleanupOldCvs().catch((error: unknown) => logger.warn({ err: error }, "CV cleanup failed"));
+  setInterval(() => {
+    cleanupOldCvs().catch((error: unknown) => logger.warn({ err: error }, "CV cleanup failed"));
+  }, 24 * 60 * 60 * 1000);
 });
 
 server.requestTimeout = 60_000;
