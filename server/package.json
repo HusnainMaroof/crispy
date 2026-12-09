@@ -14,6 +14,7 @@
     "seed": "tsx scripts/seed.ts",
     "seed:catalogue": "tsx scripts/seed-mock-catalogue.ts",
     "seed:jobs": "tsx scripts/seed-jobs.ts",
+    "seed:categories": "tsx scripts/seed-categories.ts",
     "seed:superadmin": "tsx scripts/reset-superadmin.ts",
     "hash:password": "tsx scripts/hash-password.ts",
     "admins:list": "tsx scripts/list-admins.ts",

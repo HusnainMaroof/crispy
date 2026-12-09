@@ -48,7 +48,6 @@ export function useCategories() {
         title: category.title,
         title_ar: category.titleAr ?? "",
         image: category.image,
-        sort_order: 0,
       });
       setCategories((prev) => [...prev, { ...mapCategory(data), itemCount: 0 }]);
     },
@@ -71,10 +70,16 @@ export function useCategories() {
     []
   );
 
+  /** Saves the order of every category. The live menu page follows it. */
+  const reorderCategories = useCallback(async (orderedIds: string[]) => {
+    const data = await api.put<Record<string, unknown>[]>("/admin/categories/order", { ids: orderedIds });
+    setCategories(data.map(mapCategory));
+  }, []);
+
   const deleteCategory = useCallback(async (id: string) => {
     await api.delete(`/admin/categories/${id}`);
     setCategories((prev) => prev.filter((cat) => cat.id !== id));
   }, []);
 
-  return { categories, loading, error, fetchCategories, addCategory, updateCategory, deleteCategory };
+  return { categories, loading, error, fetchCategories, addCategory, updateCategory, reorderCategories, deleteCategory };
 }

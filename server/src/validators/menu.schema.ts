@@ -46,6 +46,11 @@ export const menuCategorySchema = z.object({
 
 export const menuCategoryUpdateSchema = menuCategorySchema.partial();
 
+/** Every category id, in the order the menu should show them. */
+export const categoryOrderSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(500),
+});
+
 export const menuItemSchema = z.object({
   category_id: z.string().min(1),
   name: z.string().min(1).max(200),

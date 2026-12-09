@@ -5,6 +5,7 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
+  reorderCategories,
 } from "../../services/menu.service.js";
 import { sendSuccess } from "../../utils/response.js";
 
@@ -30,6 +31,12 @@ export const CategoriesController = {
   async update(req: Request, res: Response) {
     const category = await updateCategory(req.params.id as string, req.body);
     sendSuccess(res, category);
+  },
+
+  /** Saves the order of every category. The live menu follows it. */
+  async reorder(req: Request, res: Response) {
+    const categories = await reorderCategories(req.body.ids as string[]);
+    sendSuccess(res, categories);
   },
 
   async remove(req: Request, res: Response) {

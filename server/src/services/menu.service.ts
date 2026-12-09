@@ -1,6 +1,6 @@
 import { Prisma } from "../generated/prisma/client.js";
 import { getPrisma, getReadPrisma } from "../config/prisma.js";
-import { NotFoundException } from "../utils/app-error.js";
+import { BadRequestException, NotFoundException } from "../utils/app-error.js";
 import { rethrow, serialize } from "../utils/db.js";
 import { cachedJson, invalidateCatalogueCache, TTL_MENU_SECONDS } from "../utils/cache.js";
 import { destroyCloudinaryAsset } from "./upload.service.js";
@@ -65,6 +65,17 @@ type ItemRow = Prisma.menu_itemsGetPayload<{ select: typeof ITEM_SELECT }>;
 type BranchItemRow = ItemRow & {
   branch_menu_items?: { price: Prisma.Decimal | null; sort_order: number | null }[];
 };
+/**
+ * Category order for the admin and the storefront. sort_order is set by the
+ * admin's reorder. Until then every row is 0, so the number ("01", "02") keeps
+ * a sensible order, and id stops ties shuffling between requests.
+ */
+const CATEGORY_ORDER = [
+  { sort_order: "asc" },
+  { number: "asc" },
+  { id: "asc" },
+] satisfies Prisma.menu_categoriesOrderByWithRelationInput[];
+
 type CategoryRow = {
   id: string;
   number: string;
@@ -147,7 +158,7 @@ async function loadFullMenu(scope?: { locationId: string; required: boolean }, r
   }
 
   const rows = await db(read).menu_categories.findMany({
-    orderBy: { sort_order: "asc" },
+    orderBy: CATEGORY_ORDER,
     select: {
       ...CATEGORY_SELECT,
       menu_items: {
@@ -174,7 +185,7 @@ async function loadFullMenu(scope?: { locationId: string; required: boolean }, r
 
 async function globalMenu(read?: boolean): Promise<CategoryWithItems[]> {
   const rows = await db(read).menu_categories.findMany({
-    orderBy: { sort_order: "asc" },
+    orderBy: CATEGORY_ORDER,
     select: {
       ...CATEGORY_SELECT,
       // Filtered in SQL rather than filtering every row in JS afterwards.
@@ -202,7 +213,7 @@ export async function getCategories(options?: PublicReadOptions): Promise<MenuCa
 
 async function loadCategories(read?: boolean): Promise<MenuCategory[]> {
   const rows = await db(read).menu_categories.findMany({
-    orderBy: [{ sort_order: "asc" }, { id: "asc" }],
+    orderBy: CATEGORY_ORDER,
     // Bounded reference data (a menu tree), capped rather than paginated.
     take: 500,
     select: {
@@ -224,8 +235,12 @@ export async function getCategoryById(id: string): Promise<MenuCategory> {
 
 export async function createCategory(input: Record<string, unknown>): Promise<MenuCategory> {
   try {
+    // A new category goes to the end of the menu unless a position is given.
+    const sortOrder = typeof input.sort_order === "number"
+      ? input.sort_order
+      : ((await db().menu_categories.aggregate({ _max: { sort_order: true } }))._max.sort_order ?? -1) + 1;
     const row = await db().menu_categories.create({
-      data: { id: crypto.randomUUID(), ...input } as Prisma.menu_categoriesUncheckedCreateInput,
+      data: { id: crypto.randomUUID(), ...input, sort_order: sortOrder } as Prisma.menu_categoriesUncheckedCreateInput,
     });
     void invalidateCatalogueCache();
     return serialize(row);
@@ -245,6 +260,27 @@ export async function updateCategory(id: string, input: Record<string, unknown>)
   } catch (error) {
     rethrow(error, "Category not found");
   }
+}
+
+/**
+ * Saves the category order from the admin. Every category must be listed once.
+ * Only rows whose position changed are written, in one transaction, and the
+ * menu cache is cleared so the live menu follows straight away.
+ */
+export async function reorderCategories(ids: string[]): Promise<MenuCategory[]> {
+  if (new Set(ids).size !== ids.length) throw new BadRequestException("Category order has duplicate ids");
+  const current = await db().menu_categories.findMany({ select: { id: true, sort_order: true } });
+  const known = new Map(current.map((row) => [row.id, row.sort_order]));
+  if (ids.some((id) => !known.has(id))) throw new BadRequestException("Category order has an unknown category");
+  if (ids.length !== current.length) throw new BadRequestException("Category order must list every category");
+  const changed = ids.flatMap((id, index) => (known.get(id) === index ? [] : [{ id, index }]));
+  if (changed.length > 0) {
+    await db().$transaction(
+      changed.map(({ id, index }) => db().menu_categories.update({ where: { id }, data: { sort_order: index } }))
+    );
+    void invalidateCatalogueCache();
+  }
+  return loadCategories();
 }
 
 /**

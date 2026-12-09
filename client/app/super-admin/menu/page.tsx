@@ -21,6 +21,7 @@ import { compressImage } from "@/lib/image-compress";
 import type { MenuItemRedirects } from "@/lib/redux/types";
 import OptimizedImage from "@/app/components/ui/optimized-image";
 import { titleCase } from "@/lib/utils";
+import CategoryOrderModal from "./category-order";
 
 /** The three delivery platforms, in the order the popup lists them. */
 const REDIRECT_PLATFORMS: { key: keyof MenuItemRedirects; name: string; brand: string }[] = [
@@ -31,7 +32,8 @@ const REDIRECT_PLATFORMS: { key: keyof MenuItemRedirects; name: string; brand: s
 
 export default function MenuPage() {
   const { items, loading, error: loadError, fetchItems, addItem, updateItem, deleteItem } = useMenu();
-  const { categories, loading: categoriesLoading, fetchCategories, addCategory, deleteCategory } = useCategories();
+  const { categories, loading: categoriesLoading, fetchCategories, addCategory, reorderCategories, deleteCategory } = useCategories();
+  const [showCategoryOrder, setShowCategoryOrder] = useState(false);
   const { locations, loading: locationsLoading, fetchLocations } = useLocations();
   const { user } = useAdminSession();
   const branchScoped = user ? isBranchScoped(user.role) : false;
@@ -282,15 +284,29 @@ export default function MenuPage() {
             onDeleteOption={branchScoped ? undefined : setDeletingCategory}
           />
           {/* Repeated below the filter for the open category, so deleting does
-              not depend on finding the small row button. */}
-          {!branchScoped && categoryFilter !== "all" && (
-            <button
-              type="button"
-              onClick={() => setDeletingCategory(categoryFilter)}
-              className="mt-2 cursor-pointer text-xs text-white/45 underline-offset-4 transition-colors hover:text-brand-red hover:underline"
-            >
-              Delete “{titleCase(categories.find((category) => category.id === categoryFilter)?.title ?? "")}”
-            </button>
+              not depend on finding the small row button. Reorder sets the
+              order the live menu page shows categories in. */}
+          {!branchScoped && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+              {categories.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setShowCategoryOrder(true)}
+                  className="cursor-pointer text-xs text-white/45 underline-offset-4 transition-colors hover:text-white hover:underline"
+                >
+                  Reorder categories
+                </button>
+              )}
+              {categoryFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setDeletingCategory(categoryFilter)}
+                  className="cursor-pointer text-xs text-white/45 underline-offset-4 transition-colors hover:text-brand-red hover:underline"
+                >
+                  Delete “{titleCase(categories.find((category) => category.id === categoryFilter)?.title ?? "")}”
+                </button>
+              )}
+            </div>
           )}
         </div>
         <label className="block text-sm text-white/60">
@@ -393,6 +409,14 @@ export default function MenuPage() {
 
       {/* Last in the tree on purpose: it opens on top of the item form when a
           category is deleted from that form's dropdown. */}
+      {showCategoryOrder && (
+        <CategoryOrderModal
+          categories={categories}
+          onReorder={reorderCategories}
+          onClose={() => setShowCategoryOrder(false)}
+        />
+      )}
+
       {deletingCategory && (
         <Modal onClose={() => setDeletingCategory(null)} title="Remove category" busy={removingCategory}>
           <p className="mb-6 text-sm text-white/70">Remove {titleCase(categories.find((category) => category.id === deletingCategory)?.title ?? "")}? Items in it are removed too.</p>
