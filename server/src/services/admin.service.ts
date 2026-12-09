@@ -492,7 +492,7 @@ export async function createContactMessage(input: Record<string, unknown>): Prom
         `<p><strong>Name:</strong> ${escapeHtml(name)}</p>
          <p><strong>Email:</strong> ${escapeHtml(email)}</p>
          <p><strong>Phone:</strong> ${escapeHtml(phone) || "—"}</p>
-         ${cvUrl ? `<p><strong>CV:</strong> <a href="${escapeHtml(cvUrl)}" target="_blank" rel="noopener">View CV</a></p>` : ""}
+         ${cvUrl ? `<p><strong>CV:</strong> <a href="${escapeHtml(signedDocumentUrl(String(cvUrl), CV_LINK_SECONDS))}" target="_blank" rel="noopener">View CV</a></p>` : ""}
          <p><strong>Branch:</strong> ${escapeHtml(branch) || "—"}</p>
          <p><strong>Message:</strong><br>${escapeHtml(message)}</p>`,
       );

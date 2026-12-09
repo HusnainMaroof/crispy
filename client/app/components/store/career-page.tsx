@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { MapPin, Briefcase, ChevronDown } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { localizedName, localizedText } from "@/lib/i18n";
 import Footer from "@/app/components/store/footer";
 import { api } from "@/lib/api";
-import toast from "react-hot-toast";
 import { hasAppliedToJob } from "@/lib/applied-jobs";
 import type { StoreJobPost } from "@/lib/load-jobs";
 
@@ -250,8 +249,83 @@ type Branch = { id: string; name: string };
 
 type EnquiryStatus = "idle" | "sending" | "sent";
 
+const CV_TYPES = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+];
+const MAX_CV_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Shown once a Join Us application is sent. Same look and motion as the
+ * franchise "Inquiry received" card (the `received-*` classes in globals.css).
+ * Closes with Done, Esc, a click outside, or on its own after 8 seconds.
+ */
+function JoinUsReceivedPopup({ name, onDone }: { name: string; onDone: () => void }) {
+  const { t } = useLocale();
+  useEffect(() => {
+    const timer = window.setTimeout(onDone, 8000);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onDone();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onDone]);
+  return (
+    <div
+      className="fixed inset-0 z-[1000] flex items-center justify-center p-4"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="joinus-received-title"
+      aria-describedby="joinus-received-body"
+    >
+      <div className="received-backdrop absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={onDone} aria-hidden="true" />
+      <div className="received-pop relative w-full max-w-[380px] overflow-hidden rounded-[22px] bg-white px-7 pb-7 pt-9 text-center shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
+        <div className="relative mx-auto flex size-20 items-center justify-center">
+          <span aria-hidden className="received-ring absolute inset-0 rounded-full bg-[#FF0931]/25" />
+          <span className="relative flex size-20 items-center justify-center rounded-full bg-[#FF0931] shadow-[0_10px_30px_rgba(255,9,49,0.45)]">
+            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path className="received-check" d="M5 12.5l4.2 4.2L19 7" stroke="white" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+        </div>
+        <h2
+          id="joinus-received-title"
+          className={`received-text m-0 mt-6 uppercase text-black ${KOROLEV}`}
+          style={{ fontSize: 30, fontWeight: 900, lineHeight: "100%" }}
+        >
+          {t("career.appliedTitle")}
+        </h2>
+        <p
+          id="joinus-received-body"
+          className={`received-text m-0 mt-3 text-[14px] leading-[155%] text-[#555] ${INTER}`}
+          style={{ animationDelay: "0.38s" }}
+        >
+          {t("career.appliedBody", { name: name.split(" ")[0] || name })}
+        </p>
+        <button
+          type="button"
+          autoFocus
+          onClick={onDone}
+          className={`received-text mt-6 h-12 w-full cursor-pointer rounded-[12px] bg-black text-[15px] font-semibold text-white transition-colors hover:bg-[#FF0931] ${INTER}`}
+          style={{ animationDelay: "0.46s" }}
+        >
+          {t("career.appliedDone")}
+        </button>
+        <span aria-hidden className="received-timer absolute inset-x-0 bottom-0 h-1 origin-left bg-[#FF0931]" />
+      </div>
+    </div>
+  );
+}
+
 function GeneralEnquiryForm() {
   const { t } = useLocale();
+  // First name of the applicant whose Join Us form just went through, for the popup.
+  const [receivedName, setReceivedName] = useState<string | null>(null);
+  const closeReceived = useCallback(() => setReceivedName(null), []);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [status, setStatus] = useState<EnquiryStatus>("idle");
   const [form, setForm] = useState({
@@ -265,6 +339,7 @@ function GeneralEnquiryForm() {
   const [cvUploading, setCvUploading] = useState(false);
   const [cvFileName, setCvFileName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [cvError, setCvError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -281,6 +356,32 @@ function GeneralEnquiryForm() {
     if (error) setError(null);
   };
 
+  async function uploadCv(file: File) {
+    setCvUploading(true);
+    setCvError(null);
+    if (!CV_TYPES.includes(file.type)) {
+      setCvError(t("career.errorCvFile"));
+      setCvUploading(false);
+      return;
+    }
+    if (file.size > MAX_CV_BYTES) {
+      setCvError(t("career.errorCvFile"));
+      setCvUploading(false);
+      return;
+    }
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const result = await api.upload<{ url: string }>("/jobs/cv", formData);
+      setForm((prev) => ({ ...prev, cvUrl: result.url }));
+      setCvFileName(file.name);
+    } catch {
+      setCvError(t("career.errorCvUpload"));
+    } finally {
+      setCvUploading(false);
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     const name = form.name.trim();
@@ -294,7 +395,7 @@ function GeneralEnquiryForm() {
     setStatus("sending");
     setError(null);
     try {
-      await api.post("/api/contact", {
+      await api.post("/contact", {
         name,
         email,
         phone: form.phone.trim(),
@@ -306,14 +407,21 @@ function GeneralEnquiryForm() {
       });
       setStatus("sent");
       setForm({ name: "", email: "", phone: "", branch: "", about: "", cvUrl: "" });
-      toast(t("career.generalSent"));
-    } catch {
+      setCvFileName("");
+      setReceivedName(name);
+    } catch (err) {
       setStatus("idle");
-      setError(t("career.errorGeneric"));
+      // The server's contactLimiter answers ERR_TOO_MANY (10 per 15 minutes).
+      if ((err as { code?: string }).code === "ERR_TOO_MANY") {
+        setError(t("career.errorRateLimit"));
+      } else {
+        setError(t("career.errorGeneric"));
+      }
     }
   }
 
   return (
+    <>
     <form
       onSubmit={handleSubmit}
       className="mx-auto mt-4 max-w-[520px] h-full grid grid-cols-1 gap-6 rounded-[24px] border border-[#C4C4C4] bg-white p-6 sm:grid-cols-2 sm:gap-8 sm:p-8"
@@ -382,27 +490,36 @@ function GeneralEnquiryForm() {
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (!file) return;
-            setCvFileName(file.name);
-            setCvUploading(true);
-            const formData = new FormData();
-            formData.append("file", file);
-            api.upload<{ url: string }>("/jobs/cv", formData).then((result) => {
-              setForm((prev) => ({ ...prev, cvUrl: result.url }));
-              setCvUploading(false);
-              setCvFileName("");
-            });
+            uploadCv(file);
           }}
           className={`${INPUT} cursor-pointer`}
         />
       </Field>
       {cvFileName && (
-        <p className={`mt-2 text-sm text-gray-400 capitalize capitalize:text-[13px] text-black/60 ${INTER}`}>
-          Selected: {cvFileName}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className={`mt-2 text-sm text-gray-400 capitalize capitalize:text-[13px] text-black/60 ${INTER}`}>
+            Selected: {cvFileName}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setCvFileName("");
+              setForm((prev) => ({ ...prev, cvUrl: "" }));
+            }}
+            className={`shrink-0 cursor-pointer text-[13px] font-semibold text-[#FF0931] transition-colors hover:text-[#E0082C] ${INTER}`}
+          >
+            X
+          </button>
+        </div>
       )}
       {cvUploading && (
         <p className={`mt-2 text-sm text-gray-400 capitalize capitalize:text-[13px] text-black/60 ${INTER}`}>
           Uploading CV…
+        </p>
+      )}
+      {cvError && (
+        <p role="alert" className={`mt-2 text-sm text-gray-400 capitalize capitalize:text-[13px] text-black/60 ${INTER}`}>
+          {cvError}
         </p>
       )}
       {error && (
@@ -412,9 +529,9 @@ function GeneralEnquiryForm() {
       )}
       <button
         type="submit"
-        disabled={status === "sending"}
+        disabled={status === "sending" || cvUploading}
         className={`col-span-2 sm:col-span-2 mt-2 flex w-full items-center justify-between gap-4 rounded-[14px] px-7 py-5 text-white transition-colors ${
-          status === "sending" ? "cursor-not-allowed bg-[#B8B8B8]" : "cursor-pointer bg-[#FF0931] hover:bg-[#E0082C]"
+          (status === "sending" || cvUploading) ? "cursor-not-allowed bg-[#B8B8B8]" : "cursor-pointer bg-[#FF0931] hover:bg-[#E0082C]"
         }`}
       >
         <span className={`text-[16px] font-semibold uppercase ${INTER}`}>
@@ -423,6 +540,8 @@ function GeneralEnquiryForm() {
         <span aria-hidden>&rarr;</span>
       </button>
     </form>
+    {receivedName !== null && <JoinUsReceivedPopup name={receivedName} onDone={closeReceived} />}
+    </>
   );
 }
 

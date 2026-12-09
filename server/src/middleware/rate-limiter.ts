@@ -55,11 +55,11 @@ export const cvUploadLimiter = rateLimit({
 
 /**
  * Contact messages notify the team by email, so each one costs a send. A real
- * visitor sends one or two; five per quarter hour covers a retry or two.
+ * visitor sends one or two; ten per quarter hour covers a few retries.
  */
 export const contactLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 10,
   message: { success: false, error: "Too many messages, please try again later", code: "ERR_TOO_MANY" },
   standardHeaders: true,
   legacyHeaders: false,

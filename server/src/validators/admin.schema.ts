@@ -45,16 +45,6 @@ export const jobPostUpdateSchema = jobPostSchema
     message: "Nothing to update",
   });
 
-export const contactMessageSchema = z.object({
-  name: z.string().min(1).max(200),
-  email: z.string().email(),
-  phone: z.string().trim().max(40).optional().default(""),
-  subject: z.string().min(1).max(200),
-  branch: z.string().trim().max(80).optional().default(""),
-  message: z.string().min(1).max(2000),
-  type: z.enum(["general", "franchise", "careers", "press"]),
-});
-
 /** Token returned by /franchise/verify/check. */
 const verificationToken = z.string().trim().min(20).max(200);
 
@@ -158,6 +148,31 @@ export function isOwnCvUrl(value: string, cloudName = envConfig.CLOUDINARY.CLOUD
 export const jobApplicationPublicSchema = jobApplicationSchema.omit({ job_post_id: true }).extend({
   cv_url: cvLinkSchema.refine(isOwnCvUrl, { message: "CV must be uploaded through the careers form" }),
 });
+
+/**
+ * Contact form messages. The careers "Join Us" form may attach a CV it uploaded
+ * through /jobs/cv, and its "Tell us about yourself" box is optional, so the
+ * message may be blank for careers only. Defined after `cvLinkSchema` because
+ * it uses it.
+ */
+export const contactMessageSchema = z
+  .object({
+    name: z.string().min(1).max(200),
+    email: z.string().email(),
+    phone: z.string().trim().max(40).optional().default(""),
+    subject: z.string().min(1).max(200),
+    branch: z.string().trim().max(80).optional().default(""),
+    message: z.string().trim().max(2000).optional().default(""),
+    type: z.enum(["general", "franchise", "careers", "press"]),
+    cvUrl: z
+      .union([z.literal(""), cvLinkSchema.refine(isOwnCvUrl, { message: "CV must be uploaded through the careers form" })])
+      .optional()
+      .default(""),
+  })
+  .refine((value) => value.type === "careers" || value.message.length > 0, {
+    message: "Please write a message",
+    path: ["message"],
+  });
 
 export const jobApplicationUpdateSchema = z.object({
   status: z.enum(["pending", "reviewed", "shortlisted", "rejected", "hired"]).optional(),
