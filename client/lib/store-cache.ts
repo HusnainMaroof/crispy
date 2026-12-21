@@ -4,10 +4,10 @@
  *
  * Long on purpose: every page view used to refetch after 15 seconds, so crawler
  * and visitor traffic kept waking the Neon database. The admin proxy
- * (app/api/admin/[...path]/route.ts) clears the matching tag after each
- * successful save, so edits still show on the next page load.
+ * (app/api/admin/[...path]/route.ts) clears every tag after each successful
+ * save, so edits still show on the next page load.
  */
-export const STORE_CACHE_SECONDS = 600;
+export const STORE_CACHE_SECONDS = 1800;
 
 export const STORE_CACHE_TAGS = {
   cms: "store-cms",
@@ -18,18 +18,13 @@ export const STORE_CACHE_TAGS = {
 type StoreCacheTag = (typeof STORE_CACHE_TAGS)[keyof typeof STORE_CACHE_TAGS];
 
 /**
- * Which cached storefront data an admin write under `/api/admin/<section>/...`
- * can change. Branch edits also touch jobs, since a post shows its branch name.
+ * Which cached storefront data to clear after an admin write under
+ * `/api/admin/<section>/...`. Every save clears everything: data under one kind
+ * often shows another (a job post shows its branch name), and admin saves are
+ * rare, so a precise map would only add ways to miss a case. Sign-in and
+ * sign-out change no public data.
  */
 export function storeTagsForAdminSection(section: string | undefined): StoreCacheTag[] {
-  switch (section) {
-    case "cms":
-      return [STORE_CACHE_TAGS.cms];
-    case "jobs":
-      return [STORE_CACHE_TAGS.jobs];
-    case "locations":
-      return [STORE_CACHE_TAGS.locations, STORE_CACHE_TAGS.jobs];
-    default:
-      return [];
-  }
+  if (section === "auth") return [];
+  return Object.values(STORE_CACHE_TAGS);
 }

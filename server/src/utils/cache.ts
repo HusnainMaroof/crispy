@@ -186,18 +186,19 @@ export function cachedJson<T>(key: string, ttlSeconds: number, load: () => Promi
   });
 }
 
-// TTLs for public display data. Every admin write clears the matching entries
-// (see the invalidate* helpers below), so edits still show at once; the TTL is
-// only the safety bound for a change that skips the API (a direct SQL edit) or,
-// without CACHE_REDIS_URL, a write handled by another instance. Ten minutes
-// keeps crawler and visitor traffic from waking the Neon compute every couple
-// of minutes, which is what the old 60-120s values did. Prices stay safe: the
+// TTLs for public display data. Every admin write clears all of it (see
+// invalidateAllPublicCaches and middleware/clear-public-cache.ts), so edits
+// still show at once; the TTL is only the safety bound for a change that skips
+// the API (a direct SQL edit, a seed script, another app on the same database)
+// or, without CACHE_REDIS_URL, a write handled by another instance. Thirty
+// minutes keeps crawler and visitor traffic from waking the Neon compute, which
+// the old 60-120s values did every couple of minutes. Prices stay safe: the
 // server re-prices every order line and never reads these entries for that.
-export const TTL_MENU_SECONDS = 600;
-export const TTL_LOCATIONS_SECONDS = 600;
-export const TTL_JOBS_SECONDS = 600;
-export const TTL_SETTINGS_SECONDS = 600;
-export const TTL_CMS_SECONDS = 600;
+export const TTL_MENU_SECONDS = 1800;
+export const TTL_LOCATIONS_SECONDS = 1800;
+export const TTL_JOBS_SECONDS = 1800;
+export const TTL_SETTINGS_SECONDS = 1800;
+export const TTL_CMS_SECONDS = 1800;
 // Staff auth is re-checked on every admin request so a deactivation or role
 // change takes effect at once. A short cache cuts that per-request lookup; every
 // profile write drops the entry via invalidateAdminAuth, so revocation is
@@ -253,6 +254,22 @@ export function invalidateCmsCache(): Promise<void> {
 export function invalidateJobsCache(): Promise<void> {
   bump("jobs:public:");
   return fire(() => getCache().delByPrefix("jobs:public:"));
+}
+
+/**
+ * Any successful admin save: drop every public entry. The specific helpers above
+ * stay as the precise clear; this is the catch-all, so data cached under one
+ * kind (a job post shows its branch name, a branch menu depends on its branch)
+ * can never outlive a save of another kind. See middleware/clear-public-cache.ts.
+ */
+export async function invalidateAllPublicCaches(): Promise<void> {
+  await Promise.all([
+    invalidateCatalogueCache(),
+    invalidateLocationsCache(),
+    invalidateSettingsCache(),
+    invalidateCmsCache(),
+    invalidateJobsCache(),
+  ]);
 }
 
 /** An order was created or its status moved, so the dashboard totals changed. */

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authenticate, requireTab } from "../middleware/auth.js";
+import { clearPublicCacheOnWrite } from "../middleware/clear-public-cache.js";
 import authRoutes from "./admin/auth.js";
 import categoryRoutes from "./admin/categories.js";
 import adminMenuRoutes from "./admin/menu.js";
@@ -29,6 +30,8 @@ router.use("/franchise", franchiseRoutes);
 router.use("/", actionRoutes);
 
 // Admin routes (auth-protected)
+// Any successful admin save clears every public cache entry.
+router.use("/admin", clearPublicCacheOnWrite);
 router.use("/admin/auth", authRoutes);
 router.use("/admin/categories", authenticate, requireTab("categories", "menu", "branch-menu"), categoryRoutes);
 router.use("/admin/menu", authenticate, requireTab("menu", "branch-menu", "categories"), adminMenuRoutes);
