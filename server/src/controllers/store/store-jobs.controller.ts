@@ -59,7 +59,11 @@ export const StoreJobsController = {
   },
 
   async getById(req: Request, res: Response) {
-    const post = await getJobPostById(req.params.id as string);
+    // Served from the cached public list (active posts only, cleared on every
+    // job write). Anything not in it falls back to the database, so a missing,
+    // draft or closed post still answers 404 below.
+    const active = await getJobPosts({ status: "active", skip: 0, limit: 500, read: true, cache: true });
+    const post = active.find((item) => item.id === req.params.id) ?? await getJobPostById(req.params.id as string);
     // This route is anonymous, so a draft or closed post used to be readable by
     // anyone who guessed the id. The list already hides them; the detail now
     // agrees with it.

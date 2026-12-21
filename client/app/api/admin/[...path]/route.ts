@@ -1,4 +1,6 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
+import { storeTagsForAdminSection } from "@/lib/store-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +55,15 @@ async function proxyAdminRequest(
   });
   for (const cookie of upstream.headers.getSetCookie()) {
     responseHeaders.append("set-cookie", cookie);
+  }
+
+  // A saved change must show on the storefront at once, even though its data
+  // is cached for minutes (lib/store-cache.ts). `expire: 0` drops the entry now,
+  // so the next page load fetches fresh data instead of serving the old copy.
+  if (method !== "GET" && method !== "HEAD" && upstream.ok) {
+    for (const tag of storeTagsForAdminSection(path[0])) {
+      revalidateTag(tag, { expire: 0 });
+    }
   }
 
   return new NextResponse(upstream.body, {

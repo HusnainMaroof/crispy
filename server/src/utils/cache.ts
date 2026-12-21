@@ -6,9 +6,10 @@
  *
  * In-process LRU by default. With CACHE_REDIS_URL (+ CACHE_REDIS_TOKEN) set, a
  * shared Upstash-style REST backend is used so several server instances share
- * one cache. With only the in-process cache each instance has its own copy:
- * TTLs stay short (a minute or two), so the staleness window is bounded by the
- * TTL even when an invalidation on one instance does not reach the others.
+ * one cache. With only the in-process cache each instance has its own copy, so
+ * an invalidation on one instance does not reach the others and the staleness
+ * window there is bounded by the TTL. Run several API instances only with
+ * CACHE_REDIS_URL set.
  */
 import { logger } from "../middleware/logger.js";
 
@@ -185,14 +186,18 @@ export function cachedJson<T>(key: string, ttlSeconds: number, load: () => Promi
   });
 }
 
-// TTLs: catalogue and jobs change rarely and are display-only (the server
-// re-prices every order line), so 60s bounds staleness without making admin
-// edits feel invisible. Settings and CMS copy change even less often: 120s.
-export const TTL_MENU_SECONDS = 60;
-export const TTL_LOCATIONS_SECONDS = 60;
-export const TTL_JOBS_SECONDS = 60;
-export const TTL_SETTINGS_SECONDS = 120;
-export const TTL_CMS_SECONDS = 120;
+// TTLs for public display data. Every admin write clears the matching entries
+// (see the invalidate* helpers below), so edits still show at once; the TTL is
+// only the safety bound for a change that skips the API (a direct SQL edit) or,
+// without CACHE_REDIS_URL, a write handled by another instance. Ten minutes
+// keeps crawler and visitor traffic from waking the Neon compute every couple
+// of minutes, which is what the old 60-120s values did. Prices stay safe: the
+// server re-prices every order line and never reads these entries for that.
+export const TTL_MENU_SECONDS = 600;
+export const TTL_LOCATIONS_SECONDS = 600;
+export const TTL_JOBS_SECONDS = 600;
+export const TTL_SETTINGS_SECONDS = 600;
+export const TTL_CMS_SECONDS = 600;
 // Staff auth is re-checked on every admin request so a deactivation or role
 // change takes effect at once. A short cache cuts that per-request lookup; every
 // profile write drops the entry via invalidateAdminAuth, so revocation is

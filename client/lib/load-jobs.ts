@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { STORE_CACHE_SECONDS, STORE_CACHE_TAGS } from "@/lib/store-cache";
 
 export type StoreJobPost = {
   id: string;
@@ -49,7 +50,9 @@ function toJobPost(row: Record<string, unknown>): StoreJobPost | null {
 export const loadStoreJobs = cache(async (): Promise<{ ok: boolean; jobs: StoreJobPost[] }> => {
   try {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
-    const res = await fetch(`${base}/api/store/jobs`, { next: { revalidate: 15 } });
+    const res = await fetch(`${base}/api/store/jobs`, {
+      next: { revalidate: STORE_CACHE_SECONDS, tags: [STORE_CACHE_TAGS.jobs] },
+    });
     if (!res.ok) return { ok: false, jobs: [] };
     const body = (await res.json()) as { data?: unknown };
     if (!Array.isArray(body.data)) return { ok: false, jobs: [] };
@@ -74,7 +77,7 @@ export const loadStoreJob = cache(async (id: string): Promise<StoreJobPost | nul
   try {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
     const res = await fetch(`${base}/api/store/jobs/${encodeURIComponent(id)}`, {
-      next: { revalidate: 15 },
+      next: { revalidate: STORE_CACHE_SECONDS, tags: [STORE_CACHE_TAGS.jobs] },
     });
     if (!res.ok) return null;
     const body = (await res.json()) as { data?: unknown };
