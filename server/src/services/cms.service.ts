@@ -17,6 +17,7 @@ import {
 import { hasTranslatableFields, mergeSectionContent, stripSharedFields } from "./cms-merge.js";
 import { sectionContentSchema } from "../validators/cms.schema.js";
 import { destroyRawAsset } from "./upload.service.js";
+import { loadAuthProfile } from "../middleware/auth.js";
 import type { CmsField, CmsListItem } from "../config/cms-registry.js";
 import { resolveTabs } from "../config/admin-tabs.js";
 import { BadRequestException, ForbiddenException, NotFoundException } from "../utils/app-error.js";
@@ -36,7 +37,9 @@ export type CmsSectionInput = {
 
 export async function assertCmsEditor(actor: Actor) {
   if (actor.role === "superadmin") return;
-  const profile = await getPrisma().admin_profiles.findUnique({ where: { id: actor.sub }, select: { role: true, tabs: true } });
+  // The same short-lived profile the auth middleware just loaded for this
+  // request (dropped on every profile write), not a second read of the row.
+  const profile = await loadAuthProfile(actor.sub);
   if (profile && resolveTabs(profile.role, profile.tabs).includes("content")) return;
   throw new ForbiddenException("Content is not assigned to your account");
 }

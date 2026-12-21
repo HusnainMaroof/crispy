@@ -5,7 +5,6 @@ import StatCard from "@/app/components/admin/ui/stat-card";
 import PageHeader from "@/app/components/admin/ui/page-header";
 import { CardGridSkeleton, TableSkeleton } from "@/app/components/admin/ui/skeleton";
 import { useOrders } from "@/lib/admin/use-orders";
-import { useMenu } from "@/lib/admin/use-menu";
 import { api } from "@/lib/api";
 import { usePanel } from "@/lib/admin/use-panel";
 import { useAdminSession } from "@/lib/admin/session";
@@ -17,6 +16,8 @@ type DashboardStats = {
   today_revenue: number;
   /** Per-status totals, so the tiles describe the whole set rather than one page. */
   status_counts?: Record<string, number>;
+  /** Sent only to staff with the Menu tab, so the page no longer loads the whole menu for one number. */
+  menu_items?: number;
 };
 
 const statusColors: Record<string, string> = {
@@ -42,19 +43,18 @@ export default function AdminDashboard() {
   const { user, tabs } = useAdminSession();
   const branchName = user?.branches?.[0]?.name;
   const { orders, loading: ordersLoading, fetchOrders } = useOrders();
-  const { items, loading: menuLoading, fetchItems } = useMenu();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   useEffect(() => {
-    // Both hooks now record their own failures instead of rejecting, so a 403
-    // or 502 no longer becomes an unhandled rejection here.
+    // The orders hook records its own failures instead of rejecting, so a 403
+    // or 502 no longer becomes an unhandled rejection here. The menu count comes
+    // with the stats, so the whole menu is no longer loaded for one tile.
     if (tabs.includes("orders")) void fetchOrders();
-    if (tabs.includes("menu")) void fetchItems();
     api.get<DashboardStats>("/admin/dashboard/stats").then(setStats).catch((err) => {
       if (process.env.NODE_ENV === "development") console.warn("Failed to load dashboard stats:", err);
     });
-  }, [fetchOrders, fetchItems, tabs]);
+  }, [fetchOrders, tabs]);
 
-  const loading = (tabs.includes("orders") && ordersLoading) || (tabs.includes("menu") && menuLoading);
+  const loading = tabs.includes("orders") && ordersLoading;
 
   // The order list is a single page now, so per-status counts come from the
   // aggregate endpoint rather than from counting the rows on screen. The
@@ -98,7 +98,7 @@ export default function AdminDashboard() {
     },
     {
       title: "Menu Items",
-      value: items.length.toString(),
+      value: (stats?.menu_items ?? 0).toString(),
       change: "",
       changeType: "neutral" as const,
       icon: (

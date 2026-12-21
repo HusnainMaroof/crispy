@@ -201,6 +201,14 @@ async function globalMenu(read?: boolean): Promise<CategoryWithItems[]> {
 }
 
 /**
+ * The dashboard's "Menu Items" tile. Counts the same rows GET /admin/menu lists
+ * (every item, active or not), without loading them and their branch links.
+ */
+export async function countMenuItems(): Promise<number> {
+  return getPrisma().menu_items.count();
+}
+
+/**
  * Every category, including ones with no items. The admin list needs these so
  * a freshly created category does not vanish, and `items` is included because
  * the admin maps it to an item count. Unlike `getFullMenu`, nothing is pruned.

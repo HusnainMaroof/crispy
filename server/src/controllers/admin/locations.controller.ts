@@ -17,9 +17,14 @@ function assertBranchAdmin(role: string | undefined) {
 export const LocationsController = {
   async list(req: Request, res: Response) {
     const allowed = await getAccessibleLocationIds(req.admin!);
-    // Two independent reads, so they overlap instead of queueing. The branch
-    // filter moved into the locations query, which previously fetched every
-    // branch row and trimmed the list in JavaScript.
+    // Orders, Menu, Team and the CMS editor load this list only for branch
+    // names, and no screen shows a staff count, so the extra GROUP BY runs only
+    // when a caller asks for it with ?include=staff_count.
+    if (req.query.include !== "staff_count") {
+      sendSuccess(res, await getLocations({ allowedIds: allowed }));
+      return;
+    }
+    // Two independent reads, so they overlap instead of queueing.
     const [locations, counts] = await Promise.all([
       getLocations({ allowedIds: allowed }),
       countStaffByLocation(),
