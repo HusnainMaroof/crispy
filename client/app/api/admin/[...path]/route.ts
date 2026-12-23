@@ -58,7 +58,7 @@ async function proxyAdminRequest(
   }
 
   // A saved change must show on the storefront at once, even though its data
-  // is cached for minutes (lib/store-cache.ts). `expire: 0` drops the entry now,
+  // is cached for a day (lib/store-cache.ts). `expire: 0` drops the entry now,
   // so the next page load fetches fresh data instead of serving the old copy.
   if (method !== "GET" && method !== "HEAD" && upstream.ok) {
     for (const tag of storeTagsForAdminSection(path[0])) {

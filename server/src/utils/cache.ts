@@ -190,15 +190,18 @@ export function cachedJson<T>(key: string, ttlSeconds: number, load: () => Promi
 // invalidateAllPublicCaches and middleware/clear-public-cache.ts), so edits
 // still show at once; the TTL is only the safety bound for a change that skips
 // the API (a direct SQL edit, a seed script, another app on the same database)
-// or, without CACHE_REDIS_URL, a write handled by another instance. Thirty
-// minutes keeps crawler and visitor traffic from waking the Neon compute, which
-// the old 60-120s values did every couple of minutes. Prices stay safe: the
-// server re-prices every order line and never reads these entries for that.
-export const TTL_MENU_SECONDS = 1800;
-export const TTL_LOCATIONS_SECONDS = 1800;
-export const TTL_JOBS_SECONDS = 1800;
-export const TTL_SETTINGS_SECONDS = 1800;
-export const TTL_CMS_SECONDS = 1800;
+// or, without CACHE_REDIS_URL, a write handled by another instance. A day,
+// because each entry expires at its own time and every refill keeps the Neon
+// compute awake for at least 5 minutes: at 30 minutes, steady crawler traffic
+// still woke it about every 15. Next.js caches on top of this
+// (client/lib/store-cache.ts), so the two limits can add up. Prices stay safe:
+// the server re-prices every order line and never reads these entries for that.
+const ONE_DAY_SECONDS = 24 * 60 * 60;
+export const TTL_MENU_SECONDS = ONE_DAY_SECONDS;
+export const TTL_LOCATIONS_SECONDS = ONE_DAY_SECONDS;
+export const TTL_JOBS_SECONDS = ONE_DAY_SECONDS;
+export const TTL_SETTINGS_SECONDS = ONE_DAY_SECONDS;
+export const TTL_CMS_SECONDS = ONE_DAY_SECONDS;
 // Staff auth is re-checked on every admin request so a deactivation or role
 // change takes effect at once. A short cache cuts that per-request lookup; every
 // profile write drops the entry via invalidateAdminAuth, so revocation is

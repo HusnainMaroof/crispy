@@ -6,8 +6,10 @@
  * and visitor traffic kept waking the Neon database. The admin proxy
  * (app/api/admin/[...path]/route.ts) clears every tag after each successful
  * save, so edits still show on the next page load.
+ * The limit only matters for changes that skip the live admin (direct SQL, seeds,
+ * a local admin on the same database).
  */
-export const STORE_CACHE_SECONDS = 1800;
+export const STORE_CACHE_SECONDS = 24 * 60 * 60;
 
 export const STORE_CACHE_TAGS = {
   cms: "store-cms",
